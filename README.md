@@ -6,3 +6,4 @@ Versión de prueba de la app de terreno para registrar calicatas. No reemplaza a
 - Guarda en el teléfono (IndexedDB `calicatas_v2`; cola de envíos `cola_v2`), aparte de la app vigente. Abre sin señal gracias a `sw.js`.
 - Se suben todos los archivos juntos, sin compilación. En cada versión hay que cambiar `VERSION` en `sw.js` y `APP_VERSION` en `index.html`.
 - `porchet.js`: ensayo de infiltración Porchet, guardado en cada proyecto. Todavía no tiene destino en el Sheet.
+- `mapa.js`: ajuste de posiciones en el mapa y exportación a KMZ. `CLAVE_MAPA` es la clave de ArcGIS Location Platform, que debe quedar limitada a `ingecivilpabloulloa-spec.github.io`; sin ella se usa OpenStreetMap. Incluye Leaflet 1.9.4 (BSD-2).

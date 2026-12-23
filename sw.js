@@ -1,7 +1,7 @@
 // Calicatas V2: permite abrir la app sin señal.
 // Cambiar VERSION en cada publicación: así el teléfono baja el conjunto completo de archivos y ofrece actualizar.
-const VERSION='calv2-prueba-3';
-const ARCHIVOS=['./','./geoc_comun.js','./porchet.js','./geoc_logo.png','./manifest.webmanifest','./icono-180.png','./icono-192.png','./icono-512.png'];
+const VERSION='calv2-prueba-4';
+const ARCHIVOS=['./','./geoc_comun.js','./porchet.js','./mapa.js','./leaflet.js','./leaflet.css','./geoc_logo.png','./manifest.webmanifest','./icono-180.png','./icono-192.png','./icono-512.png'];
 self.addEventListener('install',e=>e.waitUntil(
   caches.open(VERSION).then(c=>c.addAll(ARCHIVOS.map(a=>new Request(a,{cache:'reload'}))))
 ));
