@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--
-  GEOC — App de terreno Calicatas · V2 prueba 2 (23-12-2026), basada en la v7.1
+  GEOC — App de terreno Calicatas · V2 prueba 3 (23-12-2026), basada en la v7.1
   Al publicar una versión nueva: cambiar APP_VERSION aquí, VERSION en sw.js y, si cambia geoc_comun.js, su versión.
+  Prueba 3: ensayo de infiltración Porchet por proyecto, con reloj, promedio y PDF (porchet.js).
   Prueba 2: borrador automático y aviso al salir sin guardar; abre sin señal (sw.js) y se instala en la pantalla de inicio;
     proyectos y fotos en IndexedDB; cola de envíos que reintenta y confirma leyendo el Sheet; fecha local;
     UTM manual actualiza latitud y longitud; aviso si una foto no se puede leer.
@@ -154,6 +155,14 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 .copc{font-weight:700;color:var(--vo);font-size:14px;margin:12px 0 6px}
 .coph{display:block;width:100%;text-align:left;border:1px solid var(--vc);border-radius:10px;background:#f9faf6;padding:10px 12px;margin-bottom:7px;font-size:14px;color:var(--tx);cursor:pointer}
 .coph small{display:block;color:#555;font-size:12px;margin-top:2px}
+/* Ensayo Porchet */
+.lect th:nth-child(1){width:10%}.lect th:nth-child(2),.lect th:nth-child(3){width:27%}.lect th:nth-child(4){width:23%}.lect th:nth-child(5){width:13%}
+.lect td input{min-height:40px;font-size:16px}
+.lect .bdel{min-height:36px;min-width:32px}
+.preloj{font-size:34px;font-weight:700;text-align:center;color:var(--vo);font-variant-numeric:tabular-nums;margin-bottom:8px}
+.pres{background:var(--vf);border:1px solid var(--vc);border-radius:10px;padding:12px;text-align:center;color:var(--vo);font-size:14px;margin-top:10px}
+.pres b{display:block;font-size:26px}.pres small{font-size:12px}
+.pres.mal{background:#fdecea;border-color:var(--r);color:var(--r)}
 /* Print */
 #pdfct .pp{display:none;flex-direction:column;width:215.9mm;min-height:279.4mm;padding:8mm 8mm 6mm 8mm;box-sizing:border-box;background:#fff;page-break-after:always}
 @media print{
@@ -242,6 +251,11 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
     <div style="display:flex;gap:10px;margin-top:4px">
       <button class="btn btn-v" style="flex:1" onclick="nuevaCal()">+ Nueva Calicata</button>
       <button class="btn btn-g" onclick="expProyecto()" title="Exportar todo">📋 PDF Proyecto</button>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div style="font-weight:700;color:var(--vo);margin-bottom:8px;font-size:14px">Ensayos de infiltración Porchet</div>
+      <div id="lista-por"></div>
+      <button class="btn btn-g btn-full" onclick="nuevoPorchet()">+ Ensayo Porchet</button>
     </div>
     <div style="margin-top:12px">
       <button class="btn btn-r btn-full" onclick="archivarProy()" id="btn-archivar">📦 Archivar proyecto</button>
@@ -350,6 +364,51 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
   </div></div>
 </div>
 
+<!-- PANTALLA: Ensayo Porchet -->
+<div id="spo" class="screen">
+  <div class="lh">
+    <button class="back" onclick="salirPorchet()">← Proyecto</button>
+    <h1 id="por-tit">Porchet</h1>
+  </div>
+  <div class="cont">
+    <div class="card">
+      <div class="efr"><div class="fl"><label for="p-id">N° Ensayo *</label><input id="p-id" placeholder="P-1"></div><div class="fl"><label for="p-fec">Fecha</label><input id="p-fec" type="date"></div></div>
+      <div class="efr"><div class="fl"><label for="p-cal">Calicata asociada</label><select id="p-cal"></select></div><div class="fl"><label for="p-prof">Prof. del ensayo (m)</label><input id="p-prof" type="text" inputmode="decimal" placeholder="1.50"></div></div>
+      <div class="efr"><div class="fl"><label for="p-diam">Diámetro (cm) *</label><input id="p-diam" type="text" inputmode="decimal" placeholder="30"></div><div class="fl"><label for="p-sat">Saturación previa</label><input id="p-sat" placeholder="Ej: 30 min"></div></div>
+      <div class="fl"><label for="p-modo">Cómo mides el nivel</label><select id="p-modo"><option value="altura">Altura de agua desde el fondo</option><option value="borde">Distancia desde el borde hasta el agua</option></select></div>
+      <div id="p-hoyo-c" style="margin-top:10px"><div class="fl"><label for="p-hoyo">Profundidad de la excavación, borde a fondo (cm) *</label><input id="p-hoyo" type="text" inputmode="decimal"></div></div>
+    </div>
+    <div class="card">
+      <div id="p-corre">
+        <div class="preloj" id="p-reloj">00:00</div>
+        <div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn btn-v" style="flex:1;justify-content:center" onclick="marcarLectura()">Marcar lectura</button><button class="btn btn-g" onclick="detenerReloj()">Detener</button></div>
+      </div>
+      <button class="btn btn-v btn-full" id="p-ini" style="margin-bottom:12px" onclick="iniciarReloj()">Iniciar reloj</button>
+      <table class="mt lect"><thead><tr><th>N°</th><th>Tiempo (min)</th><th id="p-th"></th><th>mm/h</th><th></th></tr></thead><tbody id="p-lec"></tbody></table>
+      <button class="bam" style="min-height:44px" onclick="lecturaManual()">+ Lectura a mano</button>
+      <div class="pres" id="p-res"></div>
+    </div>
+    <div class="ef"><label for="p-obs">Observaciones</label><textarea id="p-obs"></textarea></div>
+    <div style="display:flex;gap:10px;margin-bottom:24px">
+      <button class="btn btn-g" style="flex:1;justify-content:center" onclick="pdfPorchet()">📄 PDF</button>
+      <button class="btn btn-r" onclick="document.getElementById('modal-pdel').classList.add('active')">Eliminar</button>
+    </div>
+    <div style="font-size:13px;color:#666;text-align:center;margin-bottom:24px">Los cambios se guardan solos en este teléfono.</div>
+  </div>
+</div>
+
+<!-- Modal eliminar Porchet -->
+<div class="modal-overlay" id="modal-pdel">
+  <div class="modal-box">
+    <h3>¿Eliminar este ensayo?</h3>
+    <p>Se borran sus lecturas de este teléfono. No se puede deshacer.</p>
+    <div class="modal-actions">
+      <button class="btn btn-r" style="flex:1" onclick="eliminarPorchet()">Sí, eliminar</button>
+      <button class="btn btn-g" onclick="document.getElementById('modal-pdel').classList.remove('active')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <!-- PDF container -->
 <div id="pdfct"></div>
 
@@ -429,7 +488,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 <script src="./geoc_comun.js?v=V2-2"></script>
 <script>
 // ── CONSTANTES ──
-const APP_VERSION='V2 prueba 2';
+const APP_VERSION='V2 prueba 3';
 const COMUN_REQ='V2-2'; // versión de geoc_comun.js que necesita esta página
 const SU='';  // MODO DE PRUEBA: vacío = no se envía nada. Aquí irá el Apps Script de un Sheet de prueba.
 // Único punto de envío al servidor
@@ -632,7 +691,7 @@ function abrirP(i){
   document.getElementById('dp-tit').textContent=p.nom;
   document.getElementById('btn-archivar').textContent=p.archivado?'↩ Recuperar proyecto':'📦 Archivar proyecto';
   renderPanoThumbs();
-  renCals();
+  renCals(); renPorchet();
   goTo('sdp');
 }
 
@@ -1140,39 +1199,11 @@ function bldPDF(pr,cal){
     cont.appendChild(pg);
   }
   bldPDFPages(pr,cal,cont);
-  const oldTitle=document.title;
-  document.title=pr.nom.replace(/\s+/g,'_')+'_'+cal.id;
-  // Fix post-PDF: mostrar páginas, ocultar screens
-  document.querySelectorAll('.screen').forEach(s=>{s._prevDisplay=s.style.display;s.style.display='none';});
-  document.querySelectorAll('#pdfct .pp').forEach(p=>p.style.display='flex');
-  setTimeout(()=>{
-    window.print();
-    // Restaurar estado después de imprimir
-    setTimeout(()=>{
-      document.querySelectorAll('#pdfct .pp').forEach(p=>p.style.display='none');
-      // Restaurar screens
-      document.querySelectorAll('.screen').forEach(s=>{
-        s.style.display=s._prevDisplay||'';
-        delete s._prevDisplay;
-      });
-      document.title=oldTitle;
-    },800);
-  },300);
+  imprimir(pr.nom.replace(/\s+/g,'_')+'_'+cal.id);
 }
-function expCal(i){bldPDF(proys[curP],proys[curP].cals[i]);}
-function expProyecto(){
-  const pr=proys[curP];
-  if(!pr.cals||!pr.cals.length){toast('No hay calicatas en este proyecto','err');return;}
-  const cont=document.getElementById('pdfct');cont.innerHTML='';
-  // Página panorámica
-  if(pr.fotos&&pr.fotos.length){
-    const pg=document.createElement('div');pg.className='pp';
-    bldPanoPDF(pr,pg);
-    cont.appendChild(pg);
-  }
-  pr.cals.forEach(cal=>{bldPDFPages(pr,cal,cont);});
-  const oldTitle=document.title;
-  document.title=pr.nom.replace(/\s+/g,'_')+'_Estratigrafía_Completa';
+// Imprime lo que haya en #pdfct y luego restaura la pantalla
+function imprimir(titulo){
+  const oldTitle=document.title; document.title=titulo;
   document.querySelectorAll('.screen').forEach(s=>{s._prevDisplay=s.style.display;s.style.display='none';});
   document.querySelectorAll('#pdfct .pp').forEach(p=>p.style.display='flex');
   setTimeout(()=>{
@@ -1183,6 +1214,21 @@ function expProyecto(){
       document.title=oldTitle;
     },800);
   },300);
+}
+function expCal(i){bldPDF(proys[curP],proys[curP].cals[i]);}
+function expProyecto(){
+  const pr=proys[curP];
+  if(!(pr.cals||[]).length&&!(pr.porchet||[]).length){toast('No hay calicatas ni ensayos en este proyecto','err');return;}
+  const cont=document.getElementById('pdfct');cont.innerHTML='';
+  // Página panorámica
+  if(pr.fotos&&pr.fotos.length){
+    const pg=document.createElement('div');pg.className='pp';
+    bldPanoPDF(pr,pg);
+    cont.appendChild(pg);
+  }
+  (pr.cals||[]).forEach(cal=>{bldPDFPages(pr,cal,cont);});
+  (pr.porchet||[]).forEach(e=>hojaPorchet(pr,e,cont));
+  imprimir(pr.nom.replace(/\s+/g,'_')+'_Estratigrafía_Completa');
 }
 function expPDF(){
   const p=proys[curP];
@@ -1262,5 +1308,6 @@ renderFotoSlots();
 })();
 
 </script>
+<script src="./porchet.js?v=3"></script>
 </body>
 </html>
