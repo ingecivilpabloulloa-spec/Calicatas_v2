@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<!--
+  GEOC — App de terreno Calicatas · V2 de prueba (23-12-2026), basada en la v7.1
+  MODO DE PRUEBA: no envía ni borra nada en el Sheet y guarda sus datos aparte de la app vigente.
+  - Barra fija para saltar entre los datos de la calicata y cada horizonte; horizontes plegables con resumen.
+  - Barra inferior con "+ Horizonte", "Copiar" y "Guardar" siempre a mano.
+  - Copiar un horizonte de otra calicata del proyecto y editarlo (no copia las muestras).
+  - La tabla de muestras cabe en el ancho del teléfono.
+  Usa geoc_comun.js v7.1, sin cambios.
+  v7.1 (10-12-2026)
+  v7.1: opción "Relleno no controlado" (relleno artificial no controlado, código RELL-NC) en cada horizonte.
+        Requiere geoc_comun.js v7.1 (subir ambos archivos juntos).
+  v7 (09-11-2026)
+  v7: el formulario de calicata, validaciones, filas del Sheet y PDF se movieron a geoc_comun.js,
+      compartido con el Panel de Oficina (mismo comportamiento que v6.1). Subir ambos archivos juntos.
+  v6.1 (04-11-2026)
+  v6.1: al abrir una calicata guardada con versiones anteriores, si la cota de una muestra contiene texto
+        (el ensayo que antes se escribía por error en ese campo), se vacía y se marca en rojo para corregir;
+        el navegador ya no sugiere textos anteriores en los campos (autocomplete off).
+  v6: sin autollenado de ensayo (antes caía en el campo cota); cantidad en el PDF ("2 Sacos", "1 MIG");
+      fotos en hoja ANEXO aparte, grandes; hoja principal siempre en una carta con firmas (se ajusta si no cabe);
+      editar y guardar reenvía la calicata completa al Sheet (incluye horizontes nuevos/eliminados);
+      guardar dos veces la misma calicata ya no la duplica; aviso de errores visible; versión en pantalla;
+      aviso si la memoria del teléfono se llena.
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Calicatas V2 (prueba)</title>
+<style>
+:root{--v:#76892F;--vo:#5A6A1A;--vf:#EDF1E0;--vc:#C8D4A0;--r:#c0392b;--bg:#f4f5f0;--card:#fff;--brd:#ddd;--tx:#222}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--tx);font-size:15px}
+.screen{display:none}.screen.active{display:block}
+.lh{background:var(--v);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:100}
+.lh img{height:32px}
+.lh h1{font-size:17px;font-weight:700}
+.lh .back{background:rgba(255,255,255,.2);border:none;color:#fff;padding:6px 12px;border-radius:8px;font-size:14px;cursor:pointer}
+.ver{font-size:11px;font-weight:400;opacity:.85;margin-left:4px}
+.cont{padding:16px;max-width:600px;margin:0 auto}
+.card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:11px 20px;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;transition:.15s}
+.btn-v{background:var(--v);color:#fff}.btn-v:hover{background:var(--vo)}
+.btn-g{background:#e8ede0;color:var(--vo)}.btn-g:hover{background:var(--vc)}
+.btn-r{background:#fdecea;color:var(--r)}.btn-r:hover{background:#f9d0cd}
+.btn-s{background:var(--vf);color:var(--vo);padding:7px 14px;font-size:13px}
+.btn-full{width:100%;justify-content:center}
+.ef{margin-bottom:14px}
+.ef label{display:block;font-weight:600;font-size:13px;color:#555;margin-bottom:5px}
+.ef input,.ef select,.ef textarea{width:100%;padding:10px 12px;border:1px solid var(--brd);border-radius:8px;font-size:14px;background:#fff;color:var(--tx)}
+.ef textarea{min-height:70px;resize:vertical}
+.efr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px}
+.fl label{display:block;font-weight:600;font-size:12px;color:#555;margin-bottom:4px}
+.fl input,.fl select{width:100%;padding:9px 10px;border:1px solid var(--brd);border-radius:8px;font-size:13px}
+input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!important}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px}
+.chip{padding:6px 12px;border:1px solid var(--brd);border-radius:20px;font-size:13px;cursor:pointer;user-select:none;transition:.15s;background:#fff}
+.chip.selected{background:var(--v);color:#fff;border-color:var(--v)}
+.chip.otro-chip{border-style:dashed;color:#888}
+.oi{display:none;width:100%;margin-top:8px;padding:9px 12px;border:1px solid var(--brd);border-radius:8px;font-size:13px}
+.cdot{width:12px;height:12px;border-radius:50%;display:inline-block;margin-right:4px}
+.ec{background:#f9faf6;border:1px solid var(--vc);border-radius:10px;padding:14px;margin-bottom:12px}
+.eh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.eh span{font-weight:700;color:var(--vo);font-size:15px}
+.eh button{background:#fdecea;color:var(--r);border:none;border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer}
+.espb{font-size:12px;color:#888;margin-left:6px;font-weight:400}
+.gt{padding:6px 10px;border-radius:8px;font-size:12px;margin-bottom:10px;text-align:center}
+.gt.warn{background:#fff8e1;color:#b77b00}
+.gt.ok{background:#e8f5e9;color:#2e7d32}
+.gt.err{background:#fdecea;color:var(--r)}
+.vm{font-size:12px;padding:5px 10px;border-radius:8px;margin-bottom:10px}
+.vm.ok{background:#e8f5e9;color:#2e7d32}
+.vm.err{background:#fdecea;color:var(--r)}
+.sug-box{padding:8px 12px;background:#fffde7;border:1px solid #ffe082;border-radius:8px;font-size:13px;margin-bottom:10px;display:none}
+.mt{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:8px}
+.mt th{background:var(--vf);color:var(--vo);padding:5px 6px;border:0.5px solid var(--vc);font-size:12px;text-align:center}
+.mt td{border:0.5px solid #ddd;padding:4px 5px;text-align:center}
+.mt td input,.mt td select{border:none;background:transparent;font-size:13px;width:100%;text-align:center}
+.bam{background:var(--vf);color:var(--vo);border:1px dashed var(--v);border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;width:100%}
+.bdel{background:#fdecea;color:var(--r);border:none;border-radius:6px;padding:3px 8px;cursor:pointer}
+.pend-badge{background:var(--r);color:#fff;border-radius:10px;padding:2px 8px;font-size:12px;font-weight:700}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(100px);background:#333;color:#fff;padding:10px 20px;border-radius:10px;font-size:14px;z-index:9999;transition:.3s;opacity:0}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.toast.ok{background:var(--vo)}
+.toast.err{background:var(--r)}
+.toast.warn{background:#b77b00}
+#val-banner{display:none;position:fixed;top:0;left:0;right:0;z-index:9998;background:#fdecea;color:var(--r);border-bottom:2px solid var(--r);padding:12px 16px;font-size:14px;font-weight:600;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+/* GPS calibration */
+.gps-cal{background:#e3f2fd;border:1px solid #90caf9;border-radius:10px;padding:12px;margin-bottom:10px;display:none}
+.gps-cal .acc-bar{height:8px;background:#ddd;border-radius:4px;margin:8px 0;overflow:hidden}
+.gps-cal .acc-fill{height:100%;background:var(--r);border-radius:4px;transition:.5s}
+.gps-cal .acc-fill.good{background:#2e7d32}
+.gps-r{background:var(--vf);border:1px solid var(--vc);border-radius:8px;padding:8px 12px;font-size:13px;margin-top:6px;display:none}
+/* Fotos */
+.foto-slots{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.foto-slot{border:2px dashed var(--vc);border-radius:10px;overflow:hidden;aspect-ratio:4/3;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative;background:#f9faf6}
+.foto-slot.filled{border-style:solid;border-color:var(--v)}
+.foto-slot img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.foto-slot .slot-label{font-size:11px;color:#888;text-align:center;padding:8px;z-index:1;pointer-events:none}
+.foto-slot.filled .slot-label{display:none}
+.foto-slot .slot-del{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.55);color:#fff;border:none;border-radius:50%;width:22px;height:22px;font-size:13px;cursor:pointer;z-index:2;display:none}
+.foto-slot.filled .slot-del{display:flex;align-items:center;justify-content:center}
+/* Modal panorámica */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center}
+.modal-overlay.active{display:flex}
+.modal-box{background:#fff;border-radius:14px;padding:22px;max-width:360px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.2)}
+.modal-box h3{font-size:17px;margin-bottom:10px;color:var(--vo)}
+.modal-box p{font-size:14px;color:#555;margin-bottom:18px;line-height:1.5}
+.modal-actions{display:flex;gap:10px}
+/* Proyectos archivados */
+.proy-card{background:var(--card);border-radius:12px;padding:14px 16px;margin-bottom:10px;box-shadow:0 1px 4px rgba(0,0,0,.08);display:flex;justify-content:space-between;align-items:center}
+.proy-card.archivado{opacity:.6;background:#f0f0f0}
+.proy-info{flex:1;cursor:pointer}
+.proy-info h3{font-size:16px;font-weight:700;color:var(--vo)}
+.proy-info p{font-size:13px;color:#666;margin-top:2px}
+.proy-actions{display:flex;gap:8px}
+/* Navegación de la calicata (v7.2) */
+#sc>.cont{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.hnav{position:sticky;top:var(--hh,56px);z-index:99;background:#fff;border-bottom:1px solid var(--vc);display:flex;gap:7px;padding:8px 12px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.hnav::-webkit-scrollbar{display:none}
+.hnav button{flex:0 0 auto;min-height:44px;padding:4px 14px;border:1px solid var(--vc);border-radius:10px;background:var(--vf);color:var(--vo);font-size:14px;font-weight:700;cursor:pointer;line-height:1.2}
+.hnav button small{display:block;font-size:11px;font-weight:400}
+.hnav button.act{background:var(--v);border-color:var(--v);color:#fff}
+.hnav button.mal{border-color:var(--r);box-shadow:inset 0 0 0 1px var(--r)}
+.hbar{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#fff;border-top:1px solid var(--vc);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.hbar div{display:flex;gap:8px;max-width:600px;margin:0 auto}
+.hbar .btn{flex:1;justify-content:center;padding:12px 6px;font-size:14px;white-space:nowrap}
+.toast{bottom:calc(84px + env(safe-area-inset-bottom));pointer-events:none}
+#ec .eh{cursor:pointer;gap:10px}
+#ec .eh>span::before{content:'▾ '}
+#ec .ec.pleg .eh>span::before{content:'▸ '}
+#ec .ec.pleg>*:not(.eh):not(.hres){display:none!important}
+#ec .ec.pleg .eh{margin-bottom:0}
+#ec .ec:not(.pleg) .hres{display:none}
+.hres{font-size:13px;color:#555;margin-top:6px;cursor:pointer}
+/* Muestras: la tabla cabe en el ancho del teléfono */
+.mt{table-layout:fixed}
+.mt th:nth-child(1){width:15%}.mt th:nth-child(2){width:30%}.mt th:nth-child(3){width:20%}.mt th:nth-child(5){width:11%}
+.mt td input,.mt td select{width:100%!important;min-width:0!important}
+.mt td select{padding:0;text-align:left}
+.hcop{background:#fff8e1;color:#7a5200;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+#modal-cop .modal-box{max-height:85vh;overflow-y:auto}
+.copc{font-weight:700;color:var(--vo);font-size:14px;margin:12px 0 6px}
+.coph{display:block;width:100%;text-align:left;border:1px solid var(--vc);border-radius:10px;background:#f9faf6;padding:10px 12px;margin-bottom:7px;font-size:14px;color:var(--tx);cursor:pointer}
+.coph small{display:block;color:#555;font-size:12px;margin-top:2px}
+/* Print */
+#pdfct .pp{display:none;flex-direction:column;width:215.9mm;min-height:279.4mm;padding:8mm 8mm 6mm 8mm;box-sizing:border-box;background:#fff;page-break-after:always}
+@media print{
+  body>*{display:none!important}
+  #pdfct{display:block!important}
+  #pdfct .pp{display:flex!important;page-break-after:always;height:279.4mm;overflow:hidden}
+  #pdfct .pp:last-child{page-break-after:auto}
+  @page{size:letter portrait;margin:0}
+}
+#pdfct{display:none}
+</style>
+</head>
+<body>
+
+<div id="val-banner"><span id="val-banner-msg"></span></div>
+
+<!-- PANTALLA: Proyectos -->
+<div id="sp" class="screen active">
+  <div class="lh">
+    <img src="./geoc_logo.png" alt="GEOC">
+    <h1>GEOC Calicatas <span class="ver" id="app-ver"></span></h1>
+    <div style="flex:1"></div>
+    <span id="pend-b" class="pend-badge" style="display:none"></span>
+  </div>
+  <div class="cont">
+    <div class="hcop">Versión de prueba: guarda solo en este teléfono y no envía nada al Sheet. No la uses para registros reales.</div>
+    <div style="display:flex;gap:10px;margin-bottom:16px">
+      <button class="btn btn-v" style="flex:1" onclick="goTo('snp')">+ Nuevo Proyecto</button>
+      <button class="btn btn-g" onclick="sinc()" title="Sincronizar">🔄</button>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <span style="font-size:13px;color:#888" id="ver-arch-toggle">
+        <label style="cursor:pointer;user-select:none">
+          <input type="checkbox" id="chk-arch" onchange="renProy()" style="margin-right:5px">Ver archivados
+        </label>
+      </span>
+    </div>
+    <div id="lista-proy"></div>
+  </div>
+</div>
+
+<!-- PANTALLA: Nuevo Proyecto -->
+<div id="snp" class="screen">
+  <div class="lh">
+    <button class="back" onclick="goTo('sp')">← Volver</button>
+    <h1>Nuevo Proyecto</h1>
+  </div>
+  <div class="cont">
+    <div class="card">
+      <div class="ef"><label>Nombre del Proyecto *</label><input id="np-nom" placeholder="Ej: APR La Florida"></div>
+      <div class="efr">
+        <div class="fl"><label>Año</label><input id="np-ano" type="number" placeholder="2026" value="2026"></div>
+        <div class="fl"><label>Código</label><input id="np-cod" placeholder="GEOC-001"></div>
+      </div>
+      <div class="efr">
+        <div class="fl"><label>OT N°</label><input id="np-ot" placeholder="1234"></div>
+        <div class="fl"><label>Cliente</label><input id="np-cli" placeholder="Empresa S.A."></div>
+      </div>
+      <div class="ef"><label>Dirección / Ubicación</label><input id="np-dir" placeholder="Ruta 5 Sur, Temuco"></div>
+      <div class="ef"><label>Solicitante</label><input id="np-sol" placeholder="Nombre del solicitante"></div>
+      <div class="ef"><label>Mandante (Propietario)</label><input id="np-man" placeholder="Propietario"></div>
+      <div class="ef"><label>Prof. Responsable</label><input id="np-pro" placeholder="Ing. Nombre Apellido"></div>
+      <div class="ef"><label>Inspector Técnico</label><input id="np-ins" placeholder="Nombre ITO"></div>
+      <div class="ef"><label>Comuna</label><input id="np-com" placeholder="Temuco"></div>
+    </div>
+    <button class="btn btn-v btn-full" onclick="guardarProy()">Crear Proyecto</button>
+  </div>
+</div>
+
+<!-- PANTALLA: Detalle Proyecto -->
+<div id="sdp" class="screen">
+  <div class="lh">
+    <button class="back" onclick="goTo('sp')">← Proyectos</button>
+    <h1 id="dp-tit">Proyecto</h1>
+  </div>
+  <div class="cont">
+    <!-- Foto panorámica proyecto -->
+    <div class="card" id="pano-card">
+      <div style="font-weight:700;color:var(--vo);margin-bottom:8px;font-size:14px">📸 Foto Panorámica del Proyecto</div>
+      <div id="pano-thumbs" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div>
+      <button class="btn btn-g btn-full" onclick="adjuntarPano()">+ Adjuntar foto panorámica</button>
+      <input type="file" id="inp-pano" accept=".jpg,.jpeg,.png,.webp,.heic,.heif" style="display:none" onchange="onPanoFile(event)" multiple>
+    </div>
+    <div id="lista-cals"></div>
+    <div style="display:flex;gap:10px;margin-top:4px">
+      <button class="btn btn-v" style="flex:1" onclick="nuevaCal()">+ Nueva Calicata</button>
+      <button class="btn btn-g" onclick="expProyecto()" title="Exportar todo">📋 PDF Proyecto</button>
+    </div>
+    <div style="margin-top:12px">
+      <button class="btn btn-r btn-full" onclick="archivarProy()" id="btn-archivar">📦 Archivar proyecto</button>
+    </div>
+  </div>
+</div>
+
+<!-- PANTALLA: Formulario Calicata -->
+<div id="sc" class="screen">
+  <div class="lh">
+    <button class="back" onclick="goTo('sdp')">← Proyecto</button>
+    <h1 id="cal-tit">Calicata</h1>
+  </div>
+  <nav class="hnav" id="hnav" aria-label="Ir a"></nav>
+  <div class="cont">
+    <div class="card">
+      <div class="efr">
+        <div class="fl"><label>N° Calicata *</label><input id="c-id" placeholder="C-1" oninput="updTit()"></div>
+        <div class="fl"><label>OT</label><input id="c-ot" placeholder="OT"></div>
+      </div>
+      <div class="efr">
+        <div class="fl"><label>Fecha</label><input id="c-fec" type="date"></div>
+        <div class="fl"><label>Prof. Total (m)</label><input id="c-pt" type="text" inputmode="decimal" placeholder="2.00" oninput="fmtDecLive(this)" onblur="fmtDec(this);valCotas()"></div>
+      </div>
+      <div class="ef"><label>Condición Meteorológica</label>
+        <div class="chips" id="chips-met">
+          <span class="chip" onclick="togC(this,'met')">Despejado</span>
+          <span class="chip" onclick="togC(this,'met')">Nublado</span>
+          <span class="chip" onclick="togC(this,'met')">Lluvioso</span>
+          <span class="chip" onclick="togC(this,'met')">Viento</span>
+          <span class="chip otro-chip" onclick="togO('met')">Otro...</span>
+        </div>
+        <input class="oi" id="otro-met" placeholder="Especificar...">
+      </div>
+      <div class="efr">
+        <div class="fl"><label>Prof. N. Freático (m)</label><input id="c-nf" type="text" inputmode="decimal" placeholder="No detectado" onblur="fmtDec(this)"></div>
+        <div class="fl"><label>Obs. N. Freático</label><input id="c-nfobs" placeholder="Observación"></div>
+      </div>
+    </div>
+
+    <!-- GPS -->
+    <div class="card">
+      <div style="font-weight:700;color:var(--vo);margin-bottom:10px">📍 Ubicación GPS</div>
+      <button class="btn btn-g btn-full" onclick="iniciarGPS()" id="btn-gps">⊕ Calibrar GPS</button>
+      <div class="gps-cal" id="gps-cal">
+        <div style="font-size:13px;font-weight:600;color:#1565c0">Calibrando GPS...</div>
+        <div style="font-size:13px;margin-top:4px">Precisión actual: <b id="gps-acc-txt">—</b></div>
+        <div class="acc-bar"><div class="acc-fill" id="gps-acc-bar" style="width:100%"></div></div>
+        <div style="font-size:12px;color:#555">Espere a que la precisión sea ≤10m, luego registre</div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn btn-v" style="flex:1" onclick="registrarGPS()" id="btn-reg-gps" disabled>📌 Registrar coordenada</button>
+          <button class="btn btn-r" onclick="cancelarGPS()">✕</button>
+        </div>
+      </div>
+      <div class="gps-r" id="gps-r"></div>
+      <div style="margin-top:12px;font-size:13px;color:#888;font-weight:600">O ingrese manualmente:</div>
+      <div class="g3" style="margin-top:8px">
+        <div class="fl"><label>UTM Este</label><input id="ue" type="number" placeholder="700000"></div>
+        <div class="fl"><label>UTM Norte</label><input id="un" type="number" placeholder="5800000"></div>
+        <div class="fl"><label>Zona</label><input id="uz" placeholder="19S"></div>
+      </div>
+      <button class="btn btn-s btn-full" onclick="utmM()">Aplicar coordenada manual</button>
+      <input type="hidden" id="c-lat"><input type="hidden" id="c-lng">
+      <input type="hidden" id="c-acc"><input type="hidden" id="c-utme">
+      <input type="hidden" id="c-utmn"><input type="hidden" id="c-zona">
+    </div>
+
+    <!-- Fotos calicata -->
+    <div class="card">
+      <div style="font-weight:700;color:var(--vo);margin-bottom:4px">📷 Fotos de la Calicata</div>
+      <div style="font-size:12px;color:#666;margin-bottom:8px">📁 Selecciona desde tu galería de fotos</div>
+      <div class="foto-slots" id="foto-slots-cal">
+        <!-- generado por JS -->
+      </div>
+      <div id="foto-warn" style="display:none;margin-top:8px;padding:8px 12px;background:#fff8e1;border:1px solid #ffe082;border-radius:8px;font-size:13px;color:#b77b00">
+        ⚠ Se recomienda exportar PDF ahora para conservar las fotos
+      </div>
+      <!-- inputs file ocultos -->
+      <div id="foto-inputs"></div>
+    </div>
+
+    <!-- Horizontes -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div style="font-weight:700;color:var(--vo)">Estratigrafía</div>
+        <div class="vm" id="vc"></div>
+      </div>
+      <div id="ec"></div>
+      <button class="btn btn-g btn-full" onclick="agregarH()">+ Agregar Horizonte</button>
+    </div>
+
+    <div class="ef"><label>Observaciones Generales</label><textarea id="c-obs" placeholder="Observaciones generales de la calicata..."></textarea></div>
+
+    <div style="display:flex;gap:10px;margin-bottom:24px">
+      <button class="btn btn-v" style="flex:1" id="btn-grd" data-edit-idx="" data-uid="" onclick="guardarCal()">💾 Guardar calicata</button>
+      <button class="btn btn-g" id="btn-exp" style="display:none" onclick="expPDF()">📄 PDF</button>
+    </div>
+    <div style="margin-bottom:32px">
+      <button class="btn btn-r btn-full" id="btn-del-cal" style="display:none" onclick="eliminarCal()">🗑 Eliminar calicata</button>
+    </div>
+  </div>
+  <div class="hbar"><div>
+    <button class="btn btn-g" onclick="agregarH()">+ Horizonte</button>
+    <button class="btn btn-g" onclick="abrirCopiar()">Copiar</button>
+    <button class="btn btn-v" onclick="guardarCal()">Guardar</button>
+  </div></div>
+</div>
+
+<!-- PDF container -->
+<div id="pdfct"></div>
+
+<!-- Modal foto panorámica -->
+<div class="modal-overlay" id="modal-pano">
+  <div class="modal-box">
+    <h3>📸 Foto Panorámica del Proyecto</h3>
+    <p>Se recomienda adjuntar al menos una foto panorámica del área del proyecto. Esta foto aparecerá en el PDF completo.</p>
+    <p style="font-size:13px;color:#666;margin-top:-4px">📁 Selecciona desde tu galería de fotos</p>
+    <div class="modal-actions">
+      <button class="btn btn-v" style="flex:1" onclick="document.getElementById('inp-pano').click();cerrarModalPano()">Adjuntar foto</button>
+      <button class="btn btn-g" onclick="cerrarModalPano()">Más tarde</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal confirmar eliminar calicata -->
+<div class="modal-overlay" id="modal-del">
+  <div class="modal-box">
+    <h3>🗑 Eliminar Calicata</h3>
+    <p id="modal-del-txt">¿Eliminar esta calicata? Se borrará del dispositivo y del servidor.</p>
+    <div class="modal-actions">
+      <button class="btn btn-r" style="flex:1" onclick="confirmarEliminar()">Sí, eliminar</button>
+      <button class="btn btn-g" onclick="cerrarModalDel()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal archivar proyecto -->
+<div class="modal-overlay" id="modal-arch">
+  <div class="modal-box">
+    <h3 id="modal-arch-tit">📦 Archivar Proyecto</h3>
+    <p id="modal-arch-txt">¿Archivar este proyecto? Se ocultará de la vista principal pero podrás recuperarlo activando "Ver archivados".</p>
+    <div class="modal-actions">
+      <button class="btn btn-v" style="flex:1" onclick="confirmarArchivar()">Sí, archivar</button>
+      <button class="btn btn-g" onclick="document.getElementById('modal-arch').classList.remove('active')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal copiar horizonte -->
+<div class="modal-overlay" id="modal-cop">
+  <div class="modal-box">
+    <h3>Copiar un horizonte</h3>
+    <p style="margin-bottom:6px">Elige uno de otra calicata de este proyecto. Podrás editarlo antes de guardar. Las muestras no se copian.</p>
+    <div id="cop-lista"></div>
+    <button class="btn btn-g btn-full" style="margin-top:8px" onclick="cerrarCopiar()">Cancelar</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="./geoc_comun.js?v=7.1"></script>
+<script>
+// ── CONSTANTES ──
+const APP_VERSION='V2 prueba 1';
+const COMUN_REQ='v7.1'; // versión de geoc_comun.js que necesita esta página
+const SU='';  // MODO DE PRUEBA: vacío = no se envía nada. Aquí irá el Apps Script de un Sheet de prueba.
+// Único punto de envío al servidor
+async function enviar(datos){
+  if(!SU)return;
+  await fetch(SU,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/json'},body:JSON.stringify(datos)});
+}
+
+let proys=JSON.parse(localStorage.getItem('gp_v2')||'[]');
+let curP=null;
+let gpsWatchId=null, gpsLastPos=null;
+let calFotos=[null,null,null,null,null]; // fotos actuales calicata
+let pendingDelIdx=null, pendingDelUid=null;
+
+// ── STORAGE ──
+function gP(){try{return JSON.parse(localStorage.getItem('gpd_v2')||'[]')}catch(e){return[]}}
+function sP(d){try{localStorage.setItem('gpd_v2',JSON.stringify(d))}catch(e){toast('⚠ Memoria llena: no se pudo guardar la cola de envío','err')}}
+// Guarda proyectos en el teléfono. Si la memoria se llena (fotos), avisa en vez de romper el guardado.
+function guardarLocal(){
+  try{localStorage.setItem('gp_v2',JSON.stringify(proys));return true;}
+  catch(e){showErr('⚠ Memoria del teléfono llena: exporta los PDF y borra fotos o archiva proyectos antiguos. '+(SU?'Los datos sí se envían al Sheet.':'Esta versión de prueba no envía al Sheet.'));return false;}
+}
+
+// ── NAVEGACIÓN ──
+function goTo(id){
+  document.querySelectorAll('.screen').forEach(s=>{s.style.display='none';s.classList.remove('active')});
+  const t=document.getElementById(id);
+  if(t){t.style.display='block';t.classList.add('active');window.scrollTo(0,0);if(id==='sc')refNav();}
+}
+
+// ── PENDING BADGE ──
+function showPend(){
+  const pd=gP(), b=document.getElementById('pend-b');
+  if(pd.length){b.style.display='';b.textContent=`${pd.length} pendiente${pd.length>1?'s':''}`}
+  else b.style.display='none';
+}
+
+// ── SINC ──
+async function sinc(){
+  const pd=gP(); if(!pd.length){toast('Sin pendientes','ok');return;}
+  toast(`Enviando ${pd.length} reg...`);
+  const ok=[];
+  for(const r of pd){
+    try{await enviar(r);ok.push(r);}
+    catch(e){break;} // mantener el orden: si falla uno, no enviar los siguientes
+  }
+  sP(pd.filter(r=>!ok.includes(r)));
+  toast(ok.length?`✓ ${ok.length} sincronizado${ok.length>1?'s':''}`:'Sin conexión','ok');
+  showPend();
+}
+
+// ── PROYECTOS ──
+function renProy(){
+  const verArch=document.getElementById('chk-arch')?.checked;
+  const el=document.getElementById('lista-proy'); el.innerHTML='';
+  const vis=proys.filter(p=>verArch?p.archivado:!p.archivado);
+  if(!vis.length){el.innerHTML=`<div style="text-align:center;color:#888;padding:32px;font-size:14px">${verArch?'Sin proyectos archivados':'Sin proyectos. Crea uno nuevo.'}</div>`;return;}
+  vis.forEach(p=>{
+    const i=proys.indexOf(p);
+    const div=document.createElement('div');
+    div.className='proy-card'+(p.archivado?' archivado':'');
+    div.innerHTML=`<div class="proy-info" onclick="abrirP(${i})">
+      <h3>${p.nom}</h3>
+      <p>${p.ano}–${p.cod} · OT ${p.ot} · ${(p.cals||[]).length} calicata${(p.cals||[]).length!==1?'s':''}</p>
+    </div>
+    <div class="proy-actions">
+      ${p.archivado?`<button class="btn btn-s" onclick="desarchivarProy(${i})">↩ Recuperar</button>`:''}
+    </div>`;
+    el.appendChild(div);
+  });
+}
+function guardarProy(){
+  const nom=document.getElementById('np-nom').value.trim();
+  if(!nom){toast('Ingresa nombre del proyecto','err');return;}
+  const p={nom,ano:document.getElementById('np-ano').value,cod:document.getElementById('np-cod').value,ot:document.getElementById('np-ot').value,cli:document.getElementById('np-cli').value,dir:document.getElementById('np-dir').value,sol:document.getElementById('np-sol').value,man:document.getElementById('np-man').value,pro:document.getElementById('np-pro').value,ins:document.getElementById('np-ins').value,com:document.getElementById('np-com').value,cals:[],archivado:false,fotos:[]};
+  proys.push(p);
+  guardarLocal();
+  ['np-nom','np-ano','np-cod','np-ot','np-cli','np-dir','np-sol','np-man','np-pro','np-ins','np-com'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  document.getElementById('np-ano').value=String(new Date().getFullYear());
+  toast('Proyecto creado ✓','ok');
+  curP=proys.length-1;
+  abrirP(curP);
+}
+function abrirP(i){
+  curP=i;
+  const p=proys[i];
+  document.getElementById('dp-tit').textContent=p.nom;
+  document.getElementById('btn-archivar').textContent=p.archivado?'↩ Recuperar proyecto':'📦 Archivar proyecto';
+  renderPanoThumbs();
+  renCals();
+  goTo('sdp');
+}
+
+// ── ARCHIVAR PROYECTO ──
+function archivarProy(){
+  const p=proys[curP];
+  if(p.archivado){
+    // Desarchivar directamente
+    p.archivado=false;
+    guardarLocal();
+    toast('Proyecto recuperado ✓','ok');
+    document.getElementById('btn-archivar').textContent='📦 Archivar proyecto';
+    renProy();
+    return;
+  }
+  document.getElementById('modal-arch').classList.add('active');
+}
+function confirmarArchivar(){
+  proys[curP].archivado=true;
+  guardarLocal();
+  document.getElementById('modal-arch').classList.remove('active');
+  toast('Proyecto archivado ✓','ok');
+  renProy();
+  goTo('sp');
+}
+function desarchivarProy(i){
+  proys[i].archivado=false;
+  guardarLocal();
+  toast('Proyecto recuperado ✓','ok');
+  renProy();
+}
+
+// ── FOTO PANORÁMICA PROYECTO ──
+function renderPanoThumbs(){
+  const p=proys[curP];
+  const cont=document.getElementById('pano-thumbs');
+  cont.innerHTML='';
+  (p.fotos||[]).forEach((f,i)=>{
+    if(!f)return;
+    const div=document.createElement('div');
+    div.style.cssText='position:relative;width:80px;height:60px;border-radius:8px;overflow:hidden;border:1.5px solid var(--v)';
+    div.innerHTML=`<img src="${f}" style="width:100%;height:100%;object-fit:cover">
+      <button onclick="borrarPano(${i})" style="position:absolute;top:2px;right:2px;background:rgba(0,0,0,.55);color:#fff;border:none;border-radius:50%;width:18px;height:18px;font-size:11px;cursor:pointer">×</button>`;
+    cont.appendChild(div);
+  });
+}
+function adjuntarPano(){document.getElementById('inp-pano').click();}
+function cerrarModalPano(){document.getElementById('modal-pano').classList.remove('active');}
+async function onPanoFile(ev){
+  const files=Array.from(ev.target.files);
+  if(!files.length)return;
+  const p=proys[curP];
+  if(!p.fotos)p.fotos=[];
+  for(const f of files){
+    const b64=await compressImg(f,1200,0.7);
+    p.fotos.push(b64);
+  }
+  guardarLocal();
+  renderPanoThumbs();
+  toast('Foto panorámica adjuntada ✓','ok');
+  ev.target.value='';
+}
+function borrarPano(i){
+  const p=proys[curP];
+  p.fotos.splice(i,1);
+  guardarLocal();
+  renderPanoThumbs();
+}
+function pedirPano(){
+  const p=proys[curP];
+  if(!(p.fotos&&p.fotos.length)){
+    document.getElementById('modal-pano').classList.add('active');
+  }
+}
+
+// ── CALICATAS ──
+function renCals(){
+  const p=proys[curP], el=document.getElementById('lista-cals'); el.innerHTML='';
+  if(!p.cals||!p.cals.length){el.innerHTML='<div style="text-align:center;color:#888;padding:20px;font-size:14px">Sin calicatas en este proyecto</div>';return;}
+  const sorted=[...p.cals].map((c,i)=>({c,i})).sort((a,b)=>String(a.c.id).localeCompare(String(b.c.id),undefined,{numeric:true}));
+  sorted.forEach(({c,i})=>{
+    const div=document.createElement('div');
+    div.className='card';
+    div.style.marginBottom='10px';
+    div.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <div style="font-weight:700;color:var(--vo);font-size:16px">Calicata ${c.id}</div>
+        <div style="font-size:13px;color:#666;margin-top:2px">${c.fec||'Sin fecha'} · ${(c.hs||[]).length} horizonte${(c.hs||[]).length!==1?'s':''} · Prof. ${c.pt||'—'}m</div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-s" onclick="expCal(${i})">📄 PDF</button>
+        <button class="btn btn-s" onclick="editarCal(${i})">✏️ Editar</button>
+      </div>
+    </div>`;
+    el.appendChild(div);
+  });
+}
+function editarCal(i){
+  const p=proys[curP], cal=p.cals[i];
+  document.getElementById('gps-r').style.display='none';
+  cargarFormularioCalicata(cal);   // geoc_comun.js
+  if(cal.lat&&cal.utme){
+    const r=document.getElementById('gps-r');
+    r.style.display='block';
+    r.innerHTML=`<b>Lat:</b> ${parseFloat(cal.lat).toFixed(6)} | <b>Lng:</b> ${parseFloat(cal.lng).toFixed(6)}<br><b>UTM ${cal.zona}:</b> E ${parseInt(cal.utme).toLocaleString()} | N ${parseInt(cal.utmn).toLocaleString()}`;
+  }
+  if(cal.utme){
+    document.getElementById('ue').value=cal.utme;
+    document.getElementById('un').value=cal.utmn;
+    document.getElementById('uz').value=cal.zona||'19S';
+  }
+  // Cargar fotos calicata
+  calFotos=(cal.fotos||[null,null,null,null,null]).slice(0,5);
+  while(calFotos.length<5)calFotos.push(null);
+  renderFotoSlots();
+  // Botones
+  document.getElementById('btn-grd').dataset.editIdx=i;
+  document.getElementById('btn-grd').dataset.uid=cal.uid||'';
+  document.getElementById('btn-exp').style.display='flex';
+  document.getElementById('btn-del-cal').style.display='block';
+  document.getElementById('btn-del-cal').dataset.idx=i;
+  document.getElementById('btn-del-cal').dataset.uid=cal.uid||'';
+  updTit();
+  const hz=tarjetas(); if(hz.length>1)hz.forEach(c=>c.classList.add('pleg'));
+  goTo('sc');
+}
+function nuevaCal(){
+  document.getElementById('c-id').value='';
+  document.getElementById('c-ot').value=proys[curP].ot||'';
+  document.getElementById('c-fec').value=new Date().toISOString().slice(0,10);
+  document.getElementById('c-pt').value='';
+  document.getElementById('c-nf').value='';
+  document.getElementById('c-nfobs').value='';
+  document.getElementById('c-lat').value='';
+  document.getElementById('c-lng').value='';
+  document.getElementById('c-acc').value='';
+  document.getElementById('c-utme').value='';
+  document.getElementById('c-utmn').value='';
+  document.getElementById('c-zona').value='';
+  document.getElementById('c-obs').value='';
+  document.getElementById('ue').value='';
+  document.getElementById('un').value='';
+  document.getElementById('uz').value='';
+  document.getElementById('gps-r').style.display='none';
+  document.querySelectorAll('#chips-met .chip').forEach(c=>c.classList.remove('selected'));
+  document.getElementById('otro-met').style.display='none';
+  document.getElementById('otro-met').value='';
+  document.getElementById('btn-grd').dataset.editIdx='';
+  document.getElementById('btn-grd').dataset.uid='';
+  document.getElementById('btn-exp').style.display='none';
+  document.getElementById('btn-del-cal').style.display='none';
+  document.getElementById('ec').innerHTML=''; eN=0;
+  calFotos=[null,null,null,null,null];
+  renderFotoSlots();
+  document.getElementById('foto-warn').style.display='none';
+  updTit();
+  goTo('sc'); addE();
+  // Pedir foto panorámica si aún no hay
+  setTimeout(()=>pedirPano(),400);
+}
+
+// ── NAVEGACIÓN ENTRE HORIZONTES (v7.2) ──
+const tarjetas=()=>[...document.querySelectorAll('#ec .ec')];
+const valH=(c,k)=>document.getElementById(`e${c.dataset.id}-${k}`)?.value||'';
+function irA(el){
+  const y=el?el.getBoundingClientRect().top+scrollY-document.querySelector('#sc .lh').offsetHeight-document.getElementById('hnav').offsetHeight-8:0;
+  window.scrollTo({top:Math.max(0,y),behavior:'smooth'});
+}
+// Abre un horizonte, pliega los demás y lleva la pantalla hasta él
+function abrirH(card){
+  tarjetas().forEach(c=>c.classList.toggle('pleg',c!==card));
+  refNav(); irA(card);
+}
+function agregarH(){addE();abrirH(tarjetas().pop());}
+// Actualiza la barra, los resúmenes y la numeración (la misma con que se guardan los horizontes)
+function refNav(){
+  const nav=document.getElementById('hnav'); if(!nav)return;
+  document.getElementById('sc').style.setProperty('--hh',document.querySelector('#sc .lh').offsetHeight+'px');
+  // Los botones se reutilizan: si se recrearan al salir de un campo, se perdería el toque que lo provocó
+  let k=0;
+  const bt=(txt,sub,fn)=>{let b=nav.children[k++];
+    if(!b){b=document.createElement('button');b.type='button';b.append(document.createTextNode(''),document.createElement('small'));nav.appendChild(b);}
+    if(b.firstChild.nodeValue!==txt)b.firstChild.nodeValue=txt;
+    if(b.lastChild.textContent!==sub)b.lastChild.textContent=sub;
+    b.onclick=fn;return b;};
+  bt('Calicata','',()=>irA(null));
+  tarjetas().forEach((c,i)=>{
+    const ini=valH(c,'i'),fin=valH(c,'f'),us=valH(c,'us'),nom=valH(c,'ns')||UM[us]||'';
+    c.querySelector('.eh>span').firstChild.nodeValue=`Horizonte ${i+1} `;
+    const nM=c.querySelectorAll('.mt tbody tr').length;
+    let r=c.querySelector('.hres'); if(!r){r=document.createElement('div');r.className='hres';c.querySelector('.eh').after(r);}
+    r.textContent=[ini||fin?`${ini||'?'} a ${fin||'?'} m`:'Sin cotas',us,nom,nM?`${nM} muestra${nM>1?'s':''}`:''].filter(Boolean).join(' · ');
+    bt('H-'+(i+1),us||(fin?`a ${fin} m`:'—'),()=>abrirH(c)).classList.toggle('mal',!!c.querySelector('.ce'));
+  });
+  while(nav.children.length>k)nav.lastChild.remove();
+  marcaNav();
+}
+function marcaNav(){
+  const nav=document.getElementById('hnav'); if(!nav.offsetParent)return;
+  const lim=nav.getBoundingClientRect().bottom+40; let k=0;
+  tarjetas().forEach((c,i)=>{if(c.getBoundingClientRect().top<=lim)k=i+1;});
+  [...nav.children].forEach((b,i)=>{
+    if(i===k&&!b.classList.contains('act'))nav.scrollLeft=b.offsetLeft-nav.clientWidth/2+b.offsetWidth/2;
+    b.classList.toggle('act',i===k);
+  });
+}
+function iniNav(){
+  const ec=document.getElementById('ec');
+  ec.addEventListener('click',ev=>{
+    if(ev.target.closest('.eh button'))return;
+    if(ev.target.closest('.eh,.hres')){const c=ev.target.closest('.ec');c.classList.contains('pleg')?abrirH(c):(c.classList.add('pleg'),refNav());}
+    else if(ev.target.closest('button,.chip'))refNav();
+  });
+  ec.addEventListener('focusout',()=>setTimeout(refNav,0));
+  ec.addEventListener('change',refNav);
+  new MutationObserver(refNav).observe(ec,{childList:true});
+  window.addEventListener('scroll',marcaNav,{passive:true});
+}
+
+// ── COPIAR HORIZONTE DE OTRA CALICATA (v7.2) ──
+function abrirCopiar(){
+  const cont=document.getElementById('cop-lista'); cont.innerHTML='';
+  const act=document.getElementById('btn-grd').dataset.editIdx;
+  const cals=(proys[curP].cals||[]).filter((c,i)=>String(i)!==act&&(c.hs||[]).length)
+    .sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true}));
+  if(!cals.length){const d=document.createElement('p');d.textContent='Aún no hay otras calicatas guardadas en este proyecto.';cont.appendChild(d);}
+  cals.forEach(cal=>{
+    const t=document.createElement('div');t.className='copc';t.textContent='Calicata '+cal.id;cont.appendChild(t);
+    cal.hs.forEach(h=>{
+      const b=document.createElement('button');b.type='button';b.className='coph';
+      b.textContent=`H-${h.n} · ${[h.us,h.ns||UM[h.us]].filter(Boolean).join(' · ')||'Sin clasificar'}`;
+      const s=document.createElement('small');s.textContent=[`${h.ini||'?'} a ${h.fin||'?'} m`,h.cP,h.hu].filter(Boolean).join(' · ');
+      b.appendChild(s); b.onclick=()=>copiarH(cal,h); cont.appendChild(b);
+    });
+  });
+  document.getElementById('modal-cop').classList.add('active');
+}
+function cerrarCopiar(){document.getElementById('modal-cop').classList.remove('active');}
+// Un horizonte está vacío si solo tiene, a lo más, la cota de inicio que se llena sola
+function vacioH(c){
+  return ![...c.querySelectorAll('input,select,textarea')].some(e=>e.id!==`e${c.dataset.id}-i`&&e.value)
+    &&!c.querySelector('.mt tbody tr')&&!c.querySelector(`.chips:not(#chips-tip-${c.dataset.id}) .chip.selected`)
+    &&c.querySelector(`#chips-tip-${c.dataset.id} .chip`).classList.contains('selected');
+}
+function copiarH(cal,h){
+  cerrarCopiar();
+  const ult=tarjetas().pop(); if(ult&&vacioH(ult))ult.remove();
+  const ant=tarjetas().pop(), ini=ant?valH(ant,'f'):h.ini;
+  const fin=parseFloat(h.fin)>(parseFloat(ini)||0)?h.fin:'';
+  addE({...h,ini,fin,ms:[]});   // las muestras son propias de cada calicata: no se copian
+  const c=tarjetas().pop(), n=document.createElement('div');
+  n.className='hcop';n.textContent=`Copiado de ${cal.id}, H-${h.n}. Revisa las cotas y cada dato con lo que ves en esta calicata.`;
+  c.querySelector('.eh').after(n);
+  abrirH(c);
+}
+
+// ── ELIMINAR CALICATA ──
+function eliminarCal(){
+  const btn=document.getElementById('btn-del-cal');
+  pendingDelIdx=parseInt(btn.dataset.idx);
+  pendingDelUid=btn.dataset.uid||'';
+  const cal=proys[curP].cals[pendingDelIdx];
+  document.getElementById('modal-del-txt').textContent=`¿Eliminar calicata "${cal?cal.id:'?'}"? Se borrará del dispositivo y del servidor.`;
+  document.getElementById('modal-del').classList.add('active');
+}
+function cerrarModalDel(){document.getElementById('modal-del').classList.remove('active');}
+async function confirmarEliminar(){
+  cerrarModalDel();
+  if(pendingDelIdx===null)return;
+  const p=proys[curP];
+  const uid=pendingDelUid;
+  p.cals.splice(pendingDelIdx,1);
+  guardarLocal();
+  if(SU)toast('Eliminando del servidor...','');
+  if(uid){
+    try{
+      await enviar({accion:'eliminar',calicataUID:uid});
+      toast('Calicata eliminada ✓','ok');
+    }catch(e){toast('Eliminado local. Sin conexión al servidor','warn');}
+  }
+  pendingDelIdx=null; pendingDelUid=null;
+  renCals();
+  goTo('sdp');
+}
+
+// ── GPS CALIBRACIÓN ──
+function llUTM(lat,lng){
+  const a=6378137,f=1/298.257223563,b=a*(1-f),e2=(a*a-b*b)/(a*a),k0=0.9996;
+  const latR=lat*Math.PI/180,lngR=lng*Math.PI/180;
+  const zona=Math.floor((lng+180)/6)+1,lo=((zona-1)*6-180+3)*Math.PI/180;
+  const N=a/Math.sqrt(1-e2*Math.sin(latR)**2),T=Math.tan(latR)**2,ep2=e2/(1-e2);
+  const C=ep2*Math.cos(latR)**2,A=Math.cos(latR)*(lngR-lo);
+  const M=a*((1-e2/4-3*e2**2/64-5*e2**3/256)*latR-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*latR)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*latR)-(35*e2**3/3072)*Math.sin(6*latR));
+  const E=k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T**2+72*C-58*ep2)*A**5/120)+500000;
+  let Nv=k0*(M+N*Math.tan(latR)*(A**2/2+(5-T+9*C+4*C**2)*A**4/24+(61-58*T+T**2+600*C-330*ep2)*A**6/720));
+  if(lat<0)Nv+=10000000;
+  return{E:Math.round(E),N:Math.round(Nv),zona:`${zona}${lat>=0?'N':'S'}`};
+}
+function iniciarGPS(){
+  if(!navigator.geolocation){toast('GPS no disponible','err');return;}
+  const calDiv=document.getElementById('gps-cal');
+  calDiv.style.display='block';
+  document.getElementById('btn-gps').style.display='none';
+  document.getElementById('btn-reg-gps').disabled=true;
+  gpsWatchId=navigator.geolocation.watchPosition(pos=>{
+    gpsLastPos=pos;
+    const acc=Math.round(pos.coords.accuracy);
+    document.getElementById('gps-acc-txt').textContent=`±${acc}m`;
+    const fill=document.getElementById('gps-acc-bar');
+    // Barra: 100% cuando acc>=50m, 0% cuando acc=0
+    const pct=Math.min(100,Math.round(acc/50*100));
+    fill.style.width=pct+'%';
+    fill.className='acc-fill'+(acc<=10?' good':'');
+    const btn=document.getElementById('btn-reg-gps');
+    btn.disabled=false;
+    btn.textContent=acc<=10?'📌 Registrar (±'+acc+'m ✓)':'📌 Registrar (±'+acc+'m)';
+  },err=>{
+    toast('Error GPS: '+err.message,'err');
+    cancelarGPS();
+  },{enableHighAccuracy:true,timeout:30000,maximumAge:0});
+}
+function cancelarGPS(){
+  if(gpsWatchId!==null){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;}
+  document.getElementById('gps-cal').style.display='none';
+  document.getElementById('btn-gps').style.display='';
+}
+function registrarGPS(){
+  if(!gpsLastPos)return;
+  const pos=gpsLastPos;
+  const lt=pos.coords.latitude,ln=pos.coords.longitude,ac=Math.round(pos.coords.accuracy);
+  const u=llUTM(lt,ln);
+  document.getElementById('c-lat').value=lt.toFixed(6);
+  document.getElementById('c-lng').value=ln.toFixed(6);
+  document.getElementById('c-acc').value=ac;
+  document.getElementById('c-utme').value=u.E;
+  document.getElementById('c-utmn').value=u.N;
+  document.getElementById('c-zona').value=u.zona;
+  document.getElementById('ue').value=u.E;
+  document.getElementById('un').value=u.N;
+  document.getElementById('uz').value=u.zona;
+  const r=document.getElementById('gps-r');
+  r.style.display='block';
+  r.innerHTML=`<b>Lat:</b> ${lt.toFixed(6)} | <b>Lng:</b> ${ln.toFixed(6)} | ±${ac}m<br><b>UTM ${u.zona}:</b> E ${u.E.toLocaleString()} | N ${u.N.toLocaleString()}`;
+  toast('Coordenada registrada ✓','ok');
+  cancelarGPS();
+}
+function utmM(){
+  const e=document.getElementById('ue').value,n=document.getElementById('un').value,z=document.getElementById('uz').value;
+  if(e&&n){
+    document.getElementById('c-utme').value=e;
+    document.getElementById('c-utmn').value=n;
+    document.getElementById('c-zona').value=z;
+    const r=document.getElementById('gps-r');
+    r.style.display='block';
+    r.innerHTML=`<b>UTM ${z}:</b> E ${parseInt(e).toLocaleString()} | N ${parseInt(n).toLocaleString()} <span style="color:#888">(manual)</span>`;
+  }
+}
+
+// ── FOTOS CALICATA ──
+function renderFotoSlots(){
+  const cont=document.getElementById('foto-slots-cal');
+  const inps=document.getElementById('foto-inputs');
+  cont.innerHTML=''; inps.innerHTML='';
+  FOTO_LABELS.forEach((label,i)=>{
+    const f=calFotos[i];
+    const slot=document.createElement('div');
+    slot.className='foto-slot'+(f?' filled':'');
+    slot.id='fslot-'+i;
+    slot.innerHTML=f?`<img src="${f}"><span class="slot-label">${label}</span><button class="slot-del" onclick="borrarFotoSlot(${i})">×</button>`
+      :`<span class="slot-label">📷<br>${label}</span>`;
+    if(!f)slot.onclick=()=>document.getElementById('finp-'+i).click();
+    cont.appendChild(slot);
+    const inp=document.createElement('input');
+    inp.type='file';inp.accept='.jpg,.jpeg,.png,.webp,.heic,.heif';inp.id='finp-'+i;
+    inp.style.display='none';
+    inp.onchange=(ev)=>onFotoSlot(ev,i);
+    inps.appendChild(inp);
+  });
+}
+async function onFotoSlot(ev,i){
+  const f=ev.target.files[0]; if(!f)return;
+  const b64=await compressImg(f,1200,0.7);
+  calFotos[i]=b64;
+  renderFotoSlots();
+  // Avisar si hay fotos
+  const hayFoto=calFotos.some(f=>f!==null);
+  document.getElementById('foto-warn').style.display=hayFoto?'block':'none';
+  ev.target.value='';
+}
+function borrarFotoSlot(i){
+  calFotos[i]=null;
+  renderFotoSlots();
+  const hayFoto=calFotos.some(f=>f!==null);
+  document.getElementById('foto-warn').style.display=hayFoto?'block':'none';
+}
+
+// ── COMPRIMIR IMAGEN ──
+function compressImg(file,maxPx,quality){
+  return new Promise(resolve=>{
+    const reader=new FileReader();
+    reader.onload=e=>{
+      const img=new Image();
+      img.onload=()=>{
+        let w=img.width,h=img.height;
+        if(w>maxPx||h>maxPx){const r=Math.min(maxPx/w,maxPx/h);w=Math.round(w*r);h=Math.round(h*r);}
+        const canvas=document.createElement('canvas');
+        canvas.width=w;canvas.height=h;
+        canvas.getContext('2d').drawImage(img,0,0,w,h);
+        resolve(canvas.toDataURL('image/jpeg',quality));
+      };
+      img.src=e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// ── GUARDAR CALICATA ──
+// Lógica v6: nueva o editada, siempre se envía la calicata COMPLETA (una fila por horizonte).
+// El Apps Script, al recibir el horizonte 1, borra todas las filas previas de ese CalicataUID
+// y luego agrega las nuevas. Así el Sheet queda idéntico a lo que se ve en el teléfono,
+// incluyendo horizontes agregados o eliminados.
+async function guardarCal(){
+  const btn=document.getElementById('btn-grd');
+  if(btn.disabled)return; // evitar doble envío
+  btn.disabled=true;btn.textContent='Guardando...';
+  const fin=()=>{btn.disabled=false;btn.textContent='💾 Guardar calicata';};
+  try{
+    const editIdx=btn.dataset.editIdx!==undefined&&btn.dataset.editIdx!==''?parseInt(btn.dataset.editIdx):-1;
+    const existingUid=btn.dataset.uid||'';
+    const r=leerCalicataFormulario(existingUid||nuevoUID(),[...calFotos]);   // geoc_comun.js
+    if(r.error){showErr(r.error);return fin();}
+    const cal=r.cal, cid=cal.id, uid=cal.uid, hs=cal.hs;
+    const p=proys[curP];
+    // Evitar dos calicatas con el mismo N° en el proyecto
+    const dup=(p.cals||[]).findIndex((c,i)=>i!==editIdx&&String(c.id).trim().toUpperCase()===cid.toUpperCase());
+    if(dup>=0){showErr(`⚠ Ya existe la calicata ${cid} en este proyecto. Ábrela con ✏️ Editar para modificarla.`);return fin();}
+    if(!p.cals)p.cals=[];
+    let idx;
+    if(editIdx>=0){p.cals[editIdx]=cal;idx=editIdx;}
+    else{p.cals.push(cal);idx=p.cals.length-1;}
+    guardarLocal();
+    // Desde aquí el formulario queda "en edición" de esta calicata: guardar otra vez la actualiza, no la duplica
+    btn.dataset.editIdx=idx;btn.dataset.uid=uid;
+    document.getElementById('btn-exp').style.display='flex';
+    document.getElementById('btn-del-cal').style.display='block';
+    document.getElementById('btn-del-cal').dataset.idx=idx;
+    document.getElementById('btn-del-cal').dataset.uid=uid;
+    toast('Enviando...');
+    // Filas a enviar (una por horizonte). Si queda algo pendiente de esta calicata en la cola, se reemplaza.
+    const filas=filasSheet(cal,p.nom,`${p.ano}-${p.cod}`);   // geoc_comun.js
+    let pend=gP().filter(r=>r.calicataUID!==uid||r.accion==='eliminar');
+    let ok=true;
+    for(let k=0;k<filas.length;k++){
+      if(!ok){pend.push(filas[k]);continue;}
+      try{await enviar(filas[k]);}
+      catch(e){ok=false;pend.push(filas[k]);}
+    }
+    sP(pend);
+    toast(!SU?`${cid} guardada solo en este teléfono (prueba)`:ok?`${cid} ${editIdx>=0?'actualizada':'guardada'} en el Sheet ✓`:'Guardado en el teléfono (sin conexión). Usa 🔄 al tener señal','ok');
+    showPend();
+    // Aviso fotos
+    const hayFoto=calFotos.some(f=>f!==null);
+    if(hayFoto)document.getElementById('foto-warn').style.display='block';
+    renCals();
+  }catch(e){
+    console.error(e);
+    showErr('⚠ Error al guardar: '+e.message);
+  }finally{
+    fin();
+  }
+}
+function updTit(){
+  const p=proys[curP],id=document.getElementById('c-id').value;
+  document.getElementById('cal-tit').textContent=`${p.nom}${id?' · '+id:''}`;
+}
+
+// ── EXPORTAR PDF ──
+function bldPDF(pr,cal){
+  const cont=document.getElementById('pdfct');cont.innerHTML='';
+  // Página panorámica si hay fotos de proyecto
+  if(pr.fotos&&pr.fotos.length){
+    const pg=document.createElement('div');pg.className='pp';
+    bldPanoPDF(pr,pg);
+    cont.appendChild(pg);
+  }
+  bldPDFPages(pr,cal,cont);
+  const oldTitle=document.title;
+  document.title=pr.nom.replace(/\s+/g,'_')+'_'+cal.id;
+  // Fix post-PDF: mostrar páginas, ocultar screens
+  document.querySelectorAll('.screen').forEach(s=>{s._prevDisplay=s.style.display;s.style.display='none';});
+  document.querySelectorAll('#pdfct .pp').forEach(p=>p.style.display='flex');
+  setTimeout(()=>{
+    window.print();
+    // Restaurar estado después de imprimir
+    setTimeout(()=>{
+      document.querySelectorAll('#pdfct .pp').forEach(p=>p.style.display='none');
+      // Restaurar screens
+      document.querySelectorAll('.screen').forEach(s=>{
+        s.style.display=s._prevDisplay||'';
+        delete s._prevDisplay;
+      });
+      document.title=oldTitle;
+    },800);
+  },300);
+}
+function expCal(i){bldPDF(proys[curP],proys[curP].cals[i]);}
+function expProyecto(){
+  const pr=proys[curP];
+  if(!pr.cals||!pr.cals.length){toast('No hay calicatas en este proyecto','err');return;}
+  const cont=document.getElementById('pdfct');cont.innerHTML='';
+  // Página panorámica
+  if(pr.fotos&&pr.fotos.length){
+    const pg=document.createElement('div');pg.className='pp';
+    bldPanoPDF(pr,pg);
+    cont.appendChild(pg);
+  }
+  pr.cals.forEach(cal=>{bldPDFPages(pr,cal,cont);});
+  const oldTitle=document.title;
+  document.title=pr.nom.replace(/\s+/g,'_')+'_Estratigrafía_Completa';
+  document.querySelectorAll('.screen').forEach(s=>{s._prevDisplay=s.style.display;s.style.display='none';});
+  document.querySelectorAll('#pdfct .pp').forEach(p=>p.style.display='flex');
+  setTimeout(()=>{
+    window.print();
+    setTimeout(()=>{
+      document.querySelectorAll('#pdfct .pp').forEach(p=>p.style.display='none');
+      document.querySelectorAll('.screen').forEach(s=>{s.style.display=s._prevDisplay||'';delete s._prevDisplay;});
+      document.title=oldTitle;
+    },800);
+  },300);
+}
+function expPDF(){
+  const p=proys[curP];
+  const idx=parseInt(document.getElementById('btn-grd').dataset.editIdx);
+  const cid=document.getElementById('c-id').value.trim();
+  const cal=(p.cals&&!isNaN(idx)&&p.cals[idx])||(p.cals&&p.cals.find(c=>c.id===cid));
+  if(!cal){toast('Guarda primero la calicata','err');return;}
+  // Limpiar aviso fotos al exportar PDF
+  document.getElementById('foto-warn').style.display='none';
+  bldPDF(p,cal);
+}
+function bldPanoPDF(pr,pg){
+  const V='#76892F',VO='#5A6A1A',VF='#EDF1E0';
+  let h=`<div style="display:flex;border:1.5px solid ${VO};margin-bottom:5mm;background:${VF};padding:4px 8px;align-items:center">
+    <img src="${LOGO}" style="height:10mm;margin-right:8px">
+    <div><div style="font-size:10px;font-weight:bold;color:${VO}">${pr.nom}</div>
+    <div style="font-size:8px;color:#666">Foto Panorámica del Proyecto</div></div>
+  </div>`;
+  h+=`<div style="display:grid;grid-template-columns:${pr.fotos.length===1?'1fr':'1fr 1fr'};gap:5mm">`;
+  pr.fotos.forEach(f=>{
+    h+=`<div style="border:1px solid ${VO};border-radius:4px;overflow:hidden"><img src="${f}" style="width:100%;max-height:80mm;object-fit:contain"></div>`;
+  });
+  h+='</div>';
+  pg.innerHTML=h;
+}
+
+// ── TOAST ──
+function showErr(msg){
+  const b=document.getElementById('val-banner');
+  document.getElementById('val-banner-msg').textContent=msg;
+  b.style.display='block';
+  // Auto-ocultar después de 5s
+  clearTimeout(b._t);b._t=setTimeout(()=>b.style.display='none',5000);
+}
+function toast(msg,type=''){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='toast show'+(type?' '+type:'');
+  clearTimeout(t._t);t._t=setTimeout(()=>t.className='toast',2800);
+}
+
+// ── INIT ──
+document.getElementById('app-ver').textContent=APP_VERSION;
+if(typeof GEOC_COMUN_VERSION==='undefined'||GEOC_COMUN_VERSION!==COMUN_REQ){
+  setTimeout(()=>showErr('⚠ Falta o está desactualizado geoc_comun.js. Cierra y vuelve a abrir la app (o agrega ?v=7.1 a la dirección). No registres datos hasta que desaparezca este aviso.'),300);
+}
+// Evitar que el navegador sugiera textos escritos antes (p. ej. ensayos) en los campos de cota
+const sinAuto=root=>root.querySelectorAll&&root.querySelectorAll('input:not([type=file]):not([type=checkbox]),textarea').forEach(i=>i.setAttribute('autocomplete','off'));
+sinAuto(document);
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(sinAuto))).observe(document.body,{childList:true,subtree:true});
+iniNav();
+renderFotoSlots();
+renProy();
+showPend();
+
+</script>
+</body>
+</html>
