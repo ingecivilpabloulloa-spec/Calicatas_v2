@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--
-  GEOC — App de terreno Calicatas · V2 prueba 4 (23-12-2026), basada en la v7.1
+  GEOC — App de terreno Calicatas · V2 prueba 5 (23-12-2026), basada en la v7.1
   Al publicar una versión nueva: cambiar APP_VERSION aquí, VERSION en sw.js y, si cambia geoc_comun.js, su versión.
+  Prueba 5: duplicar una calicata completa (sin número, muestras, fotos, coordenadas ni nivel freático).
   Prueba 4: mapa para ajustar la posición de las calicatas y exportar KMZ (mapa.js, leaflet.js, leaflet.css).
   Prueba 3: ensayo de infiltración Porchet por proyecto, con reloj, promedio y PDF (porchet.js).
   Prueba 2: borrador automático y aviso al salir sin guardar; abre sin señal (sw.js) y se instala en la pantalla de inicio;
@@ -165,6 +166,8 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 .pres{background:var(--vf);border:1px solid var(--vc);border-radius:10px;padding:12px;text-align:center;color:var(--vo);font-size:14px;margin-top:10px}
 .pres b{display:block;font-size:26px}.pres small{font-size:12px}
 .pres.mal{background:#fdecea;border-color:var(--r);color:var(--r)}
+.calb{display:flex;gap:8px;margin-top:10px}
+.calb .btn{flex:1;justify-content:center;min-height:44px;padding:7px 6px;white-space:nowrap}
 /* Mapa */
 #smp.active{display:flex!important;flex-direction:column;height:100vh;height:100dvh}
 #smp .hnav{position:static;flex:none}
@@ -523,7 +526,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 <script src="./geoc_comun.js?v=V2-2"></script>
 <script>
 // ── CONSTANTES ──
-const APP_VERSION='V2 prueba 4';
+const APP_VERSION='V2 prueba 5';
 const COMUN_REQ='V2-2'; // versión de geoc_comun.js que necesita esta página
 const SU='';  // MODO DE PRUEBA: vacío = no se envía nada. Aquí irá el Apps Script de un Sheet de prueba.
 // Único punto de envío al servidor
@@ -811,14 +814,15 @@ function renCals(){
     const div=document.createElement('div');
     div.className='card';
     div.style.marginBottom='10px';
-    div.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
+    div.innerHTML=`<div>
       <div>
         <div style="font-weight:700;color:var(--vo);font-size:16px">Calicata ${esc(c.id)}</div>
         <div style="font-size:13px;color:#666;margin-top:2px">${esc(c.fec||'Sin fecha')} · ${(c.hs||[]).length} horizonte${(c.hs||[]).length!==1?'s':''} · Prof. ${esc(c.pt||'—')}m</div>
       </div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-s" onclick="expCal(${i})">📄 PDF</button>
+      <div class="calb">
         <button class="btn btn-s" onclick="editarCal(${i})">✏️ Editar</button>
+        <button class="btn btn-s" onclick="duplicarCal(${i})">Duplicar</button>
+        <button class="btn btn-s" onclick="expCal(${i})">📄 PDF</button>
       </div>
     </div>`;
     el.appendChild(div);
@@ -851,6 +855,22 @@ function abrirForm(cal,i){
   sucio=false; updTit();
   const hz=tarjetas(); if(hz.length>1)hz.forEach(c=>c.classList.add('pleg'));
   goTo('sc');
+}
+// Siguiente número libre con el mismo formato: C-1 → C-2, CAL 09 → CAL 10
+function sigID(id){
+  const m=String(id).trim().match(/^(.*?)(\d+)$/); if(!m)return '';
+  const mayor=Math.max(...proys[curP].cals.map(c=>{const k=String(c.id).trim().match(/^(.*?)(\d+)$/);return k&&k[1].toUpperCase()===m[1].toUpperCase()?+k[2]:0;}));
+  return m[1]+String(mayor+1).padStart(m[2].length,'0');
+}
+// Abre una calicata nueva con los horizontes de otra. Lo propio de cada excavación queda vacío.
+function duplicarCal(i){
+  const c=proys[curP].cals[i],hoy=hoyLocal();
+  abrirForm({id:sigID(c.id),uid:'',ot:c.ot,fec:hoy,pt:c.pt,met:c.fec===hoy?c.met:'',nf:'',nfobs:'',lat:'',lng:'',acc:'',utme:'',utmn:'',zona:'',obs:'',fotos:[],
+    hs:(c.hs||[]).map(h=>({...h,ms:[]}))},-1);
+  const n=document.createElement('div');n.className='hcop';
+  n.textContent=`Copiada de ${c.id}. Revisa cada horizonte con lo que ves en esta calicata. Las muestras, fotos, coordenadas y nivel freático no se copian.`;
+  document.getElementById('ec').prepend(n);
+  marcarCambio();
 }
 // Fecha del teléfono (toISOString daría la de Londres: desde las 21:00 marcaba el día siguiente)
 function hoyLocal(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
