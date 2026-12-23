@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--
-  GEOC — App de terreno Calicatas · V2 prueba 5 (23-12-2026), basada en la v7.1
+  GEOC — App de terreno Calicatas · V2 prueba 6 (23-12-2026), basada en la v7.1
   Al publicar una versión nueva: cambiar APP_VERSION aquí, VERSION en sw.js y, si cambia geoc_comun.js, su versión.
+  Prueba 6: cada dato del horizonte se pliega al elegirlo y lo que falta queda en rojo (guia.js).
   Prueba 5: duplicar una calicata completa (sin número, muestras, fotos, coordenadas ni nivel freático).
   Prueba 4: mapa para ajustar la posición de las calicatas y exportar KMZ (mapa.js, leaflet.js, leaflet.css).
   Prueba 3: ensayo de infiltración Porchet por proyecto, con reloj, promedio y PDF (porchet.js).
@@ -168,6 +169,17 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 .pres.mal{background:#fdecea;border-color:var(--r);color:var(--r)}
 .calb{display:flex;gap:8px;margin-top:10px}
 .calb .btn{flex:1;justify-content:center;min-height:44px;padding:7px 6px;white-space:nowrap}
+/* Guía de llenado */
+.cp>label{display:flex!important;align-items:center;justify-content:space-between;gap:10px;min-height:44px;margin-bottom:0!important;cursor:pointer}
+.cp>label::after{content:attr(data-v) ' ▴';font-weight:400;color:#666;text-align:right}
+.cp.plg>label::after{content:attr(data-v) ' ▾'}
+.cp.plg>*:not(label){display:none!important}
+.cp.plg{background:var(--vf);border-radius:8px;padding:0 10px;margin-bottom:8px}
+.cp.plg>label::after{color:var(--vo);font-weight:600}
+.falta{border-left:4px solid var(--r);padding-left:8px}
+.falta label,.falta.cp>label::after{color:var(--r)}
+.falta input,.falta select{border-color:var(--r)!important}
+.nfal{color:var(--r);font-weight:700}
 /* Mapa */
 #smp.active{display:flex!important;flex-direction:column;height:100vh;height:100dvh}
 #smp .hnav{position:static;flex:none}
@@ -526,7 +538,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 <script src="./geoc_comun.js?v=V2-2"></script>
 <script>
 // ── CONSTANTES ──
-const APP_VERSION='V2 prueba 5';
+const APP_VERSION='V2 prueba 6';
 const COMUN_REQ='V2-2'; // versión de geoc_comun.js que necesita esta página
 const SU='';  // MODO DE PRUEBA: vacío = no se envía nada. Aquí irá el Apps Script de un Sheet de prueba.
 // Único punto de envío al servidor
@@ -817,7 +829,7 @@ function renCals(){
     div.innerHTML=`<div>
       <div>
         <div style="font-weight:700;color:var(--vo);font-size:16px">Calicata ${esc(c.id)}</div>
-        <div style="font-size:13px;color:#666;margin-top:2px">${esc(c.fec||'Sin fecha')} · ${(c.hs||[]).length} horizonte${(c.hs||[]).length!==1?'s':''} · Prof. ${esc(c.pt||'—')}m</div>
+        <div style="font-size:13px;color:#666;margin-top:2px">${esc(c.fec||'Sin fecha')} · ${(c.hs||[]).length} horizonte${(c.hs||[]).length!==1?'s':''} · Prof. ${esc(c.pt||'—')}m</div>${totalFaltas(c)?`<div class="nfal" style="font-size:13px;margin-top:2px">${txtFaltas(totalFaltas(c))}</div>`:''}
       </div>
       <div class="calb">
         <button class="btn btn-s" onclick="editarCal(${i})">✏️ Editar</button>
@@ -934,13 +946,16 @@ function refNav(){
     if(b.lastChild.textContent!==sub)b.lastChild.textContent=sub;
     b.onclick=fn;return b;};
   bt('Calicata','',()=>irA(null));
+  const faltas=marcarFaltas();   // guia.js
   tarjetas().forEach((c,i)=>{
+    const nF=faltas[i].length;
     const ini=valH(c,'i'),fin=valH(c,'f'),us=valH(c,'us'),nom=valH(c,'ns')||UM[us]||'';
     c.querySelector('.eh>span').firstChild.nodeValue=`Horizonte ${i+1} `;
     const nM=c.querySelectorAll('.mt tbody tr').length;
     let r=c.querySelector('.hres'); if(!r){r=document.createElement('div');r.className='hres';c.querySelector('.eh').after(r);}
     r.textContent=[ini||fin?`${ini||'?'} a ${fin||'?'} m`:'Sin cotas',us,nom,nM?`${nM} muestra${nM>1?'s':''}`:''].filter(Boolean).join(' · ');
-    bt('H-'+(i+1),us||(fin?`a ${fin} m`:'—'),()=>abrirH(c)).classList.toggle('mal',!!c.querySelector('.ce'));
+    if(nF){const e=document.createElement('div');e.className='nfal';e.textContent=txtFaltas(nF);r.appendChild(e);}
+    bt('H-'+(i+1),nF?`faltan ${nF}`:'✓ '+us,()=>abrirH(c)).classList.toggle('mal',!!nF||!!c.querySelector('.ce'));
   });
   while(nav.children.length>k)nav.lastChild.remove();
   marcaNav();
@@ -1221,14 +1236,15 @@ async function guardarCal(){
     document.getElementById('btn-del-cal').style.display='block';
     document.getElementById('btn-del-cal').dataset.idx=idx;
     document.getElementById('btn-del-cal').dataset.uid=uid;
-    if(!SU)toast(`${cid} guardada solo en este teléfono (prueba)`,'ok');
+    const nF=totalFaltas(cal),fal=nF?`. ${txtFaltas(nF)}`:'';
+    if(!SU)toast(`${cid} guardada solo en este teléfono (prueba)${fal}`,nF?'warn':'ok');
     else{
       encolar({uid,accion:'guardar',id:cid,filas:filasSheet(cal,p.nom,`${p.ano}-${p.cod}`)});showPend();
       toast(`${cid} guardada en el teléfono. Enviando...`,'ok');
       // El envío sigue aparte: no bloquea el formulario
       procesarCola().then(()=>{
         const queda=gP().some(x=>x.uid===uid);
-        toast(queda?`${cid} está en el teléfono. Falta confirmar en el Sheet; se reintentará solo`:`${cid} confirmada en el Sheet ✓`,queda?'warn':'ok');
+        toast(queda?`${cid} está en el teléfono. Falta confirmar en el Sheet; se reintentará solo`:`${cid} confirmada en el Sheet ✓${fal}`,queda?'warn':'ok');
       });
     }
     // Aviso fotos
@@ -1366,6 +1382,7 @@ renderFotoSlots();
 })();
 
 </script>
+<script src="./guia.js?v=6"></script>
 <script src="./porchet.js?v=4"></script>
 <script src="./leaflet.js"></script>
 <script src="./mapa.js?v=4"></script>
