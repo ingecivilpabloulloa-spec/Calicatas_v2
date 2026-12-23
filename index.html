@@ -1,12 +1,16 @@
 <!DOCTYPE html>
 <!--
-  GEOC — App de terreno Calicatas · V2 de prueba (23-12-2026), basada en la v7.1
+  GEOC — App de terreno Calicatas · V2 prueba 2 (23-12-2026), basada en la v7.1
+  Al publicar una versión nueva: cambiar APP_VERSION aquí, VERSION en sw.js y, si cambia geoc_comun.js, su versión.
+  Prueba 2: borrador automático y aviso al salir sin guardar; abre sin señal (sw.js) y se instala en la pantalla de inicio;
+    proyectos y fotos en IndexedDB; cola de envíos que reintenta y confirma leyendo el Sheet; fecha local;
+    UTM manual actualiza latitud y longitud; aviso si una foto no se puede leer.
+  Prueba 1:
   MODO DE PRUEBA: no envía ni borra nada en el Sheet y guarda sus datos aparte de la app vigente.
   - Barra fija para saltar entre los datos de la calicata y cada horizonte; horizontes plegables con resumen.
   - Barra inferior con "+ Horizonte", "Copiar" y "Guardar" siempre a mano.
   - Copiar un horizonte de otra calicata del proyecto y editarlo (no copia las muestras).
   - La tabla de muestras cabe en el ancho del teléfono.
-  Usa geoc_comun.js v7.1, sin cambios.
   v7.1 (10-12-2026)
   v7.1: opción "Relleno no controlado" (relleno artificial no controlado, código RELL-NC) en cada horizonte.
         Requiere geoc_comun.js v7.1 (subir ambos archivos juntos).
@@ -28,6 +32,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>Calicatas V2 (prueba)</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#76892F">
+<link rel="apple-touch-icon" href="./icono-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calicatas V2">
 <style>
 :root{--v:#76892F;--vo:#5A6A1A;--vf:#EDF1E0;--vc:#C8D4A0;--r:#c0392b;--bg:#f4f5f0;--card:#fff;--brd:#ddd;--tx:#222}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -170,6 +179,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
     <span id="pend-b" class="pend-badge" style="display:none"></span>
   </div>
   <div class="cont">
+    <div class="hcop" id="nueva-ver" style="display:none">Hay una versión nueva. <button class="btn btn-s" onclick="actualizarApp()">Actualizar</button></div>
     <div class="hcop">Versión de prueba: guarda solo en este teléfono y no envía nada al Sheet. No la uses para registros reales.</div>
     <div style="display:flex;gap:10px;margin-bottom:16px">
       <button class="btn btn-v" style="flex:1" onclick="goTo('snp')">+ Nuevo Proyecto</button>
@@ -242,7 +252,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 <!-- PANTALLA: Formulario Calicata -->
 <div id="sc" class="screen">
   <div class="lh">
-    <button class="back" onclick="goTo('sdp')">← Proyecto</button>
+    <button class="back" onclick="salirCal()">← Proyecto</button>
     <h1 id="cal-tit">Calicata</h1>
   </div>
   <nav class="hnav" id="hnav" aria-label="Ir a"></nav>
@@ -291,9 +301,9 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
       <div class="g3" style="margin-top:8px">
         <div class="fl"><label>UTM Este</label><input id="ue" type="number" placeholder="700000"></div>
         <div class="fl"><label>UTM Norte</label><input id="un" type="number" placeholder="5800000"></div>
-        <div class="fl"><label>Zona</label><input id="uz" placeholder="19S"></div>
+        <div class="fl"><label>Zona</label><input id="uz" placeholder="18S"></div>
       </div>
-      <button class="btn btn-s btn-full" onclick="utmM()">Aplicar coordenada manual</button>
+      <button class="btn btn-s btn-full" onclick="const e=utmM();if(e)showErr(e)">Aplicar coordenada manual</button>
       <input type="hidden" id="c-lat"><input type="hidden" id="c-lng">
       <input type="hidden" id="c-acc"><input type="hidden" id="c-utme">
       <input type="hidden" id="c-utmn"><input type="hidden" id="c-zona">
@@ -380,6 +390,30 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
   </div>
 </div>
 
+<!-- Modal salir sin guardar -->
+<div class="modal-overlay" id="modal-salir">
+  <div class="modal-box">
+    <h3>Tienes cambios sin guardar</h3>
+    <p>Si sales ahora, se pierde lo que escribiste en esta calicata desde la última vez que guardaste.</p>
+    <div class="modal-actions">
+      <button class="btn btn-v" style="flex:1" onclick="cerrarSalir()">Seguir editando</button>
+      <button class="btn btn-r" onclick="salirSinGuardar()">Salir sin guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal recuperar borrador -->
+<div class="modal-overlay" id="modal-borr">
+  <div class="modal-box">
+    <h3>Calicata sin guardar</h3>
+    <p id="borr-txt"></p>
+    <div class="modal-actions">
+      <button class="btn btn-v" style="flex:1" onclick="continuarBorrador()">Continuar</button>
+      <button class="btn btn-r" onclick="descartarBorrador()">Descartar</button>
+    </div>
+  </div>
+</div>
+
 <!-- Modal copiar horizonte -->
 <div class="modal-overlay" id="modal-cop">
   <div class="modal-box">
@@ -392,11 +426,11 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 
 <div id="toast" class="toast"></div>
 
-<script src="./geoc_comun.js?v=7.1"></script>
+<script src="./geoc_comun.js?v=V2-2"></script>
 <script>
 // ── CONSTANTES ──
-const APP_VERSION='V2 prueba 1';
-const COMUN_REQ='v7.1'; // versión de geoc_comun.js que necesita esta página
+const APP_VERSION='V2 prueba 2';
+const COMUN_REQ='V2-2'; // versión de geoc_comun.js que necesita esta página
 const SU='';  // MODO DE PRUEBA: vacío = no se envía nada. Aquí irá el Apps Script de un Sheet de prueba.
 // Único punto de envío al servidor
 async function enviar(datos){
@@ -404,20 +438,93 @@ async function enviar(datos){
   await fetch(SU,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/json'},body:JSON.stringify(datos)});
 }
 
-let proys=JSON.parse(localStorage.getItem('gp_v2')||'[]');
+let proys=[];   // se cargan desde IndexedDB al iniciar
 let curP=null;
 let gpsWatchId=null, gpsLastPos=null;
 let calFotos=[null,null,null,null,null]; // fotos actuales calicata
 let pendingDelIdx=null, pendingDelUid=null;
 
-// ── STORAGE ──
-function gP(){try{return JSON.parse(localStorage.getItem('gpd_v2')||'[]')}catch(e){return[]}}
-function sP(d){try{localStorage.setItem('gpd_v2',JSON.stringify(d))}catch(e){toast('⚠ Memoria llena: no se pudo guardar la cola de envío','err')}}
-// Guarda proyectos en el teléfono. Si la memoria se llena (fotos), avisa en vez de romper el guardado.
-function guardarLocal(){
-  try{localStorage.setItem('gp_v2',JSON.stringify(proys));return true;}
-  catch(e){showErr('⚠ Memoria del teléfono llena: exporta los PDF y borra fotos o archiva proyectos antiguos. '+(SU?'Los datos sí se envían al Sheet.':'Esta versión de prueba no envía al Sheet.'));return false;}
+// ── ALMACENAMIENTO ──
+// Proyectos (con sus fotos) y borrador en IndexedDB, que admite mucho más que localStorage.
+// La cola de envíos es solo texto y queda en localStorage.
+let _bd=null;
+function bd(){
+  return _bd||(_bd=new Promise((ok,mal)=>{
+    const q=indexedDB.open('calicatas_v2',1);
+    q.onupgradeneeded=()=>{q.result.createObjectStore('proyectos',{keyPath:'pid'});q.result.createObjectStore('varios');};
+    q.onsuccess=()=>ok(q.result); q.onerror=()=>{_bd=null;mal(q.error);};
+  }));
 }
+async function bdOp(tabla,modo,fn){
+  const b=await bd();
+  return new Promise((ok,mal)=>{
+    const t=b.transaction(tabla,modo),q=fn(t.objectStore(tabla));
+    t.oncomplete=()=>ok(q&&q.result); t.onerror=t.onabort=()=>mal(t.error);
+  });
+}
+// Guarda un proyecto en el teléfono. Devuelve false, con aviso en pantalla, si no se pudo.
+async function guardarLocal(i=curP){
+  const p=proys[i]; if(!p)return false;
+  if(!p.pid){p.pid=nuevoUID();p.orden=Date.now();}
+  try{await bdOp('proyectos','readwrite',t=>t.put(p));return true;}
+  catch(e){console.error(e);showErr('⚠ No se pudo guardar en el teléfono: '+(e&&e.name==='QuotaExceededError'?'no queda espacio.':'error de almacenamiento.')+' No cierres la app.');return false;}
+}
+async function cargarLocal(){
+  proys=(await bdOp('proyectos','readonly',t=>t.getAll())).sort((a,b)=>(a.orden||0)-(b.orden||0));
+  // Datos de la prueba 1: se pasan una sola vez
+  const viejo=localStorage.getItem('gp_v2');
+  if(viejo){
+    const ant=JSON.parse(viejo).map((p,i)=>({...p,pid:'p1-'+i,orden:i}));
+    for(const p of ant)await bdOp('proyectos','readwrite',t=>t.put(p));
+    localStorage.removeItem('gp_v2');
+    proys=[...ant,...proys.filter(p=>!ant.some(a=>a.pid===p.pid))];
+  }
+}
+// Cola de envíos: un elemento por calicata, {uid,accion:'guardar'|'eliminar',id,filas,enviado}
+function gP(){try{return JSON.parse(localStorage.getItem('cola_v2')||'[]')}catch(e){return[]}}
+function sP(d){try{localStorage.setItem('cola_v2',JSON.stringify(d));return true;}catch(e){showErr('⚠ No se pudo guardar la cola de envío.');return false;}}
+function encolar(it){return sP([...gP().filter(x=>x.uid!==it.uid),{...it,t:nuevoUID()}]);}
+
+// ── BORRADOR ──
+// Todo cambio en la calicata abierta se respalda solo. Se borra al guardar o al salir sin guardar.
+let sucio=false,_tb=null,borrPend=null;
+const enCal=()=>document.getElementById('sc').classList.contains('active');
+function marcarCambio(){
+  if(!enCal())return;
+  sucio=true; clearTimeout(_tb); _tb=setTimeout(respaldar,500);
+}
+async function respaldar(){
+  clearTimeout(_tb); if(!sucio||!enCal())return;
+  const b=document.getElementById('btn-grd');
+  const d={pid:proys[curP].pid,uid:b.dataset.uid||'',cal:leerCalicataFormulario(b.dataset.uid||'',[...calFotos],true).cal,
+    utm:['ue','un','uz'].map(i=>document.getElementById(i).value)};
+  try{await bdOp('varios','readwrite',t=>t.put(d,'borrador'));if(!sucio)await borrarBorrador();}
+  catch(e){console.error(e);showErr('⚠ No se pudo respaldar el borrador. Guarda la calicata.');}
+}
+function borrarBorrador(){return bdOp('varios','readwrite',t=>t.delete('borrador')).catch(console.error);}
+function limpio(){sucio=false;clearTimeout(_tb);return borrarBorrador();}
+function salirCal(){
+  if(sucio)document.getElementById('modal-salir').classList.add('active');
+  else{renCals();goTo('sdp');}
+}
+function cerrarSalir(){document.getElementById('modal-salir').classList.remove('active');}
+function salirSinGuardar(){cerrarSalir();limpio();renCals();goTo('sdp');}
+async function revisarBorrador(){
+  const d=await bdOp('varios','readonly',t=>t.get('borrador')); if(!d)return;
+  const i=proys.findIndex(p=>p.pid===d.pid); if(i<0)return;
+  borrPend={...d,i};
+  document.getElementById('borr-txt').textContent=`La calicata ${d.cal.id||'sin número'} de "${proys[i].nom}" quedó sin guardar. ¿Quieres continuar donde quedaste?`;
+  document.getElementById('modal-borr').classList.add('active');
+}
+function continuarBorrador(){
+  const d=borrPend; borrPend=null; document.getElementById('modal-borr').classList.remove('active');
+  abrirP(d.i);
+  const idx=d.uid?(proys[d.i].cals||[]).findIndex(c=>c.uid===d.uid):-1;
+  abrirForm(d.cal,idx);
+  ['ue','un','uz'].forEach((id,k)=>document.getElementById(id).value=d.utm[k]);
+  marcarCambio();
+}
+function descartarBorrador(){borrPend=null;document.getElementById('modal-borr').classList.remove('active');borrarBorrador();}
 
 // ── NAVEGACIÓN ──
 function goTo(id){
@@ -433,18 +540,58 @@ function showPend(){
   else b.style.display='none';
 }
 
-// ── SINC ──
+// ── ENVÍO AL SHEET ──
+// Una calicata sale de la cola solo cuando se lee de vuelta en el Sheet con los mismos datos.
+const COMPARA={sucs:'Símbolo USCS',nombreSuelo:'Nombre Suelo',profInicio:'Prof. Inicio (m)',profFin:'Prof. Fin (m)',pctGravas:'% Gravas',pctArenas:'% Arenas',pctFinos:'% Finos',
+  colorPrincipal:'Color Principal',humedad:'Humedad',plasticidad:'Plasticidad',tipoMuestra:'Tipo Muestra',ensayo:'Ensayo',obsEstrato:'Obs. Horizonte',obsGenerales:'Obs. Generales'};
+function igual(a,b){
+  a=String(a??'').trim();b=String(b??'').trim();
+  return a===b||(a!==''&&b!==''&&!isNaN(a)&&!isNaN(b)&&Number(a)===Number(b));
+}
+function confirmado(it,sheet){
+  const f=sheet.filter(x=>String(x['CalicataUID'])===it.uid);
+  if(it.accion==='eliminar')return !f.length;
+  return f.length===it.filas.length&&it.filas.every(a=>{
+    const b=f.find(x=>Number(x['Nº Horizonte'])===Number(a.nEstrato));
+    return b&&Object.entries(COMPARA).every(([k,col])=>igual(a[k],b[col]));
+  });
+}
+async function leerSheet(){
+  const q=await fetch(SU,{cache:'no-store'}); if(!q.ok)throw new Error('HTTP '+q.status);
+  return (await q.json()).data||[];
+}
+async function confirmarCola(){
+  if(!gP().some(i=>i.enviado))return;
+  const sheet=await leerSheet();
+  // Se relee la cola: pudo entrar un cambio más nuevo mientras se consultaba
+  sP(gP().filter(i=>!(i.enviado&&confirmado(i,sheet))));
+}
+let _enviando=null,_otra=false;
+function procesarCola(){
+  if(!SU||!gP().length)return Promise.resolve();
+  if(_enviando){_otra=true;return _enviando;}
+  _enviando=(async()=>{
+    do{
+      _otra=false;
+      try{
+        await confirmarCola();   // lo que ya llegó no se reenvía
+        for(const it of gP()){
+          if(it.accion==='eliminar')await enviar({accion:'eliminar',calicataUID:it.uid});
+          else for(const f of it.filas)await enviar(f);
+          sP(gP().map(x=>x.t===it.t?{...x,enviado:true}:x));
+        }
+        await confirmarCola();
+      }catch(e){console.warn('Envío pendiente',e);}
+    }while(_otra);
+  })().finally(()=>{_enviando=null;showPend();});
+  return _enviando;
+}
 async function sinc(){
-  const pd=gP(); if(!pd.length){toast('Sin pendientes','ok');return;}
-  toast(`Enviando ${pd.length} reg...`);
-  const ok=[];
-  for(const r of pd){
-    try{await enviar(r);ok.push(r);}
-    catch(e){break;} // mantener el orden: si falla uno, no enviar los siguientes
-  }
-  sP(pd.filter(r=>!ok.includes(r)));
-  toast(ok.length?`✓ ${ok.length} sincronizado${ok.length>1?'s':''}`:'Sin conexión','ok');
-  showPend();
+  if(!SU){toast('Versión de prueba: no envía al Sheet');return;}
+  if(!gP().length){toast('Sin pendientes','ok');return;}
+  toast('Enviando...'); await procesarCola();
+  const n=gP().length;
+  toast(n?`Quedan ${n} sin confirmar. Se reintentará solo`:'✓ Todo confirmado en el Sheet',n?'warn':'ok');
 }
 
 // ── PROYECTOS ──
@@ -458,8 +605,8 @@ function renProy(){
     const div=document.createElement('div');
     div.className='proy-card'+(p.archivado?' archivado':'');
     div.innerHTML=`<div class="proy-info" onclick="abrirP(${i})">
-      <h3>${p.nom}</h3>
-      <p>${p.ano}–${p.cod} · OT ${p.ot} · ${(p.cals||[]).length} calicata${(p.cals||[]).length!==1?'s':''}</p>
+      <h3>${esc(p.nom)}</h3>
+      <p>${esc(p.ano)}–${esc(p.cod)} · OT ${esc(p.ot)} · ${(p.cals||[]).length} calicata${(p.cals||[]).length!==1?'s':''}</p>
     </div>
     <div class="proy-actions">
       ${p.archivado?`<button class="btn btn-s" onclick="desarchivarProy(${i})">↩ Recuperar</button>`:''}
@@ -472,7 +619,7 @@ function guardarProy(){
   if(!nom){toast('Ingresa nombre del proyecto','err');return;}
   const p={nom,ano:document.getElementById('np-ano').value,cod:document.getElementById('np-cod').value,ot:document.getElementById('np-ot').value,cli:document.getElementById('np-cli').value,dir:document.getElementById('np-dir').value,sol:document.getElementById('np-sol').value,man:document.getElementById('np-man').value,pro:document.getElementById('np-pro').value,ins:document.getElementById('np-ins').value,com:document.getElementById('np-com').value,cals:[],archivado:false,fotos:[]};
   proys.push(p);
-  guardarLocal();
+  guardarLocal(proys.length-1);
   ['np-nom','np-ano','np-cod','np-ot','np-cli','np-dir','np-sol','np-man','np-pro','np-ins','np-com'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   document.getElementById('np-ano').value=String(new Date().getFullYear());
   toast('Proyecto creado ✓','ok');
@@ -513,7 +660,7 @@ function confirmarArchivar(){
 }
 function desarchivarProy(i){
   proys[i].archivado=false;
-  guardarLocal();
+  guardarLocal(i);
   toast('Proyecto recuperado ✓','ok');
   renProy();
 }
@@ -539,13 +686,13 @@ async function onPanoFile(ev){
   if(!files.length)return;
   const p=proys[curP];
   if(!p.fotos)p.fotos=[];
+  const antes=p.fotos.length;
   for(const f of files){
-    const b64=await compressImg(f,1200,0.7);
-    p.fotos.push(b64);
+    try{p.fotos.push(await compressImg(f,1200,0.7));}
+    catch(e){showErr(`⚠ No se pudo leer la foto ${f.name}. Prueba con otra o en formato JPG.`);}
   }
-  guardarLocal();
   renderPanoThumbs();
-  toast('Foto panorámica adjuntada ✓','ok');
+  if(p.fotos.length>antes&&await guardarLocal())toast('Foto panorámica adjuntada ✓','ok');
   ev.target.value='';
 }
 function borrarPano(i){
@@ -572,8 +719,8 @@ function renCals(){
     div.style.marginBottom='10px';
     div.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
       <div>
-        <div style="font-weight:700;color:var(--vo);font-size:16px">Calicata ${c.id}</div>
-        <div style="font-size:13px;color:#666;margin-top:2px">${c.fec||'Sin fecha'} · ${(c.hs||[]).length} horizonte${(c.hs||[]).length!==1?'s':''} · Prof. ${c.pt||'—'}m</div>
+        <div style="font-weight:700;color:var(--vo);font-size:16px">Calicata ${esc(c.id)}</div>
+        <div style="font-size:13px;color:#666;margin-top:2px">${esc(c.fec||'Sin fecha')} · ${(c.hs||[]).length} horizonte${(c.hs||[]).length!==1?'s':''} · Prof. ${esc(c.pt||'—')}m</div>
       </div>
       <div style="display:flex;gap:8px">
         <button class="btn btn-s" onclick="expCal(${i})">📄 PDF</button>
@@ -583,8 +730,9 @@ function renCals(){
     el.appendChild(div);
   });
 }
-function editarCal(i){
-  const p=proys[curP], cal=p.cals[i];
+function editarCal(i){abrirForm(proys[curP].cals[i],i);}
+// i = posición en el proyecto, o -1 si aún no se ha guardado
+function abrirForm(cal,i){
   document.getElementById('gps-r').style.display='none';
   cargarFormularioCalicata(cal);   // geoc_comun.js
   if(cal.lat&&cal.utme){
@@ -592,30 +740,30 @@ function editarCal(i){
     r.style.display='block';
     r.innerHTML=`<b>Lat:</b> ${parseFloat(cal.lat).toFixed(6)} | <b>Lng:</b> ${parseFloat(cal.lng).toFixed(6)}<br><b>UTM ${cal.zona}:</b> E ${parseInt(cal.utme).toLocaleString()} | N ${parseInt(cal.utmn).toLocaleString()}`;
   }
-  if(cal.utme){
-    document.getElementById('ue').value=cal.utme;
-    document.getElementById('un').value=cal.utmn;
-    document.getElementById('uz').value=cal.zona||'19S';
-  }
+  document.getElementById('ue').value=cal.utme||'';
+  document.getElementById('un').value=cal.utmn||'';
+  document.getElementById('uz').value=cal.zona||'';
   // Cargar fotos calicata
   calFotos=(cal.fotos||[null,null,null,null,null]).slice(0,5);
   while(calFotos.length<5)calFotos.push(null);
   renderFotoSlots();
   // Botones
-  document.getElementById('btn-grd').dataset.editIdx=i;
-  document.getElementById('btn-grd').dataset.uid=cal.uid||'';
-  document.getElementById('btn-exp').style.display='flex';
-  document.getElementById('btn-del-cal').style.display='block';
+  document.getElementById('btn-grd').dataset.editIdx=i>=0?i:'';
+  document.getElementById('btn-grd').dataset.uid=i>=0?cal.uid||'':'';
+  document.getElementById('btn-exp').style.display=i>=0?'flex':'none';
+  document.getElementById('btn-del-cal').style.display=i>=0?'block':'none';
   document.getElementById('btn-del-cal').dataset.idx=i;
   document.getElementById('btn-del-cal').dataset.uid=cal.uid||'';
-  updTit();
+  sucio=false; updTit();
   const hz=tarjetas(); if(hz.length>1)hz.forEach(c=>c.classList.add('pleg'));
   goTo('sc');
 }
+// Fecha del teléfono (toISOString daría la de Londres: desde las 21:00 marcaba el día siguiente)
+function hoyLocal(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function nuevaCal(){
   document.getElementById('c-id').value='';
   document.getElementById('c-ot').value=proys[curP].ot||'';
-  document.getElementById('c-fec').value=new Date().toISOString().slice(0,10);
+  document.getElementById('c-fec').value=hoyLocal();
   document.getElementById('c-pt').value='';
   document.getElementById('c-nf').value='';
   document.getElementById('c-nfobs').value='';
@@ -641,7 +789,7 @@ function nuevaCal(){
   calFotos=[null,null,null,null,null];
   renderFotoSlots();
   document.getElementById('foto-warn').style.display='none';
-  updTit();
+  sucio=false; updTit();
   goTo('sc'); addE();
   // Pedir foto panorámica si aún no hay
   setTimeout(()=>pedirPano(),400);
@@ -659,7 +807,7 @@ function abrirH(card){
   tarjetas().forEach(c=>c.classList.toggle('pleg',c!==card));
   refNav(); irA(card);
 }
-function agregarH(){addE();abrirH(tarjetas().pop());}
+function agregarH(){marcarCambio();addE();abrirH(tarjetas().pop());}
 // Actualiza la barra, los resúmenes y la numeración (la misma con que se guardan los horizontes)
 function refNav(){
   const nav=document.getElementById('hnav'); if(!nav)return;
@@ -693,6 +841,9 @@ function marcaNav(){
   });
 }
 function iniNav(){
+  const sc=document.getElementById('sc');
+  sc.addEventListener('input',marcarCambio); sc.addEventListener('change',marcarCambio);
+  sc.addEventListener('click',ev=>{if(ev.target.closest('.chip,.bam,.bdel,.eh button,.sug-box button'))marcarCambio();});
   const ec=document.getElementById('ec');
   ec.addEventListener('click',ev=>{
     if(ev.target.closest('.eh button'))return;
@@ -735,6 +886,7 @@ function copiarH(cal,h){
   const ult=tarjetas().pop(); if(ult&&vacioH(ult))ult.remove();
   const ant=tarjetas().pop(), ini=ant?valH(ant,'f'):h.ini;
   const fin=parseFloat(h.fin)>(parseFloat(ini)||0)?h.fin:'';
+  marcarCambio();
   addE({...h,ini,fin,ms:[]});   // las muestras son propias de cada calicata: no se copian
   const c=tarjetas().pop(), n=document.createElement('div');
   n.className='hcop';n.textContent=`Copiado de ${cal.id}, H-${h.n}. Revisa las cotas y cada dato con lo que ves en esta calicata.`;
@@ -757,15 +909,11 @@ async function confirmarEliminar(){
   if(pendingDelIdx===null)return;
   const p=proys[curP];
   const uid=pendingDelUid;
-  p.cals.splice(pendingDelIdx,1);
-  guardarLocal();
-  if(SU)toast('Eliminando del servidor...','');
-  if(uid){
-    try{
-      await enviar({accion:'eliminar',calicataUID:uid});
-      toast('Calicata eliminada ✓','ok');
-    }catch(e){toast('Eliminado local. Sin conexión al servidor','warn');}
-  }
+  const [quitada]=p.cals.splice(pendingDelIdx,1);
+  if(!await guardarLocal()){p.cals.splice(pendingDelIdx,0,quitada);return;}
+  await limpio();
+  if(SU&&uid){encolar({uid,accion:'eliminar',id:quitada.id});procesarCola();showPend();}
+  toast(`${quitada.id} eliminada del teléfono`,'ok');
   pendingDelIdx=null; pendingDelUid=null;
   renCals();
   goTo('sdp');
@@ -783,6 +931,16 @@ function llUTM(lat,lng){
   let Nv=k0*(M+N*Math.tan(latR)*(A**2/2+(5-T+9*C+4*C**2)*A**4/24+(61-58*T+T**2+600*C-330*ep2)*A**6/720));
   if(lat<0)Nv+=10000000;
   return{E:Math.round(E),N:Math.round(Nv),zona:`${zona}${lat>=0?'N':'S'}`};
+}
+// UTM (WGS84) a latitud y longitud
+function utmLL(E,N,zona,sur){
+  const a=6378137,f=1/298.257223563,e2=f*(2-f),ep2=e2/(1-e2),k0=0.9996,x=E-500000,y=sur?N-1e7:N;
+  const mu=y/k0/(a*(1-e2/4-3*e2**2/64-5*e2**3/256)),e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2));
+  const p=mu+(3*e1/2-27*e1**3/32)*Math.sin(2*mu)+(21*e1**2/16-55*e1**4/32)*Math.sin(4*mu)+(151*e1**3/96)*Math.sin(6*mu)+(1097*e1**4/512)*Math.sin(8*mu);
+  const C=ep2*Math.cos(p)**2,T=Math.tan(p)**2,s=1-e2*Math.sin(p)**2,Nn=a/Math.sqrt(s),R=a*(1-e2)/s**1.5,D=x/(Nn*k0);
+  const lat=p-(Nn*Math.tan(p)/R)*(D**2/2-(5+3*T+10*C-4*C**2-9*ep2)*D**4/24+(61+90*T+298*C+45*T**2-252*ep2-3*C**2)*D**6/720);
+  const lng=(D-(1+2*T+C)*D**3/6+(5-2*C+28*T-3*C**2+8*ep2+24*T**2)*D**5/120)/Math.cos(p);
+  return{lat:lat*180/Math.PI,lng:lng*180/Math.PI+(zona-1)*6-177};
 }
 function iniciarGPS(){
   if(!navigator.geolocation){toast('GPS no disponible','err');return;}
@@ -829,19 +987,26 @@ function registrarGPS(){
   const r=document.getElementById('gps-r');
   r.style.display='block';
   r.innerHTML=`<b>Lat:</b> ${lt.toFixed(6)} | <b>Lng:</b> ${ln.toFixed(6)} | ±${ac}m<br><b>UTM ${u.zona}:</b> E ${u.E.toLocaleString()} | N ${u.N.toLocaleString()}`;
+  marcarCambio();
   toast('Coordenada registrada ✓','ok');
   cancelarGPS();
 }
+// Aplica la coordenada escrita a mano. Devuelve el error, o '' si está correcta. Vacía = sin coordenada.
 function utmM(){
-  const e=document.getElementById('ue').value,n=document.getElementById('un').value,z=document.getElementById('uz').value;
-  if(e&&n){
-    document.getElementById('c-utme').value=e;
-    document.getElementById('c-utmn').value=n;
-    document.getElementById('c-zona').value=z;
-    const r=document.getElementById('gps-r');
-    r.style.display='block';
-    r.innerHTML=`<b>UTM ${z}:</b> E ${parseInt(e).toLocaleString()} | N ${parseInt(n).toLocaleString()} <span style="color:#888">(manual)</span>`;
-  }
+  const v=i=>document.getElementById(i).value.trim(), pon=(i,x)=>document.getElementById(i).value=x, r=document.getElementById('gps-r');
+  const e=v('ue'),n=v('un'),z=v('uz').toUpperCase().replace(/\s/g,'');
+  if(e===v('c-utme')&&n===v('c-utmn')&&z===v('c-zona').toUpperCase())return '';
+  if(!e&&!n){['c-lat','c-lng','c-acc','c-utme','c-utmn','c-zona'].forEach(i=>pon(i,''));r.style.display='none';return '';}
+  const m=z.match(/^(\d{1,2})([A-Z]?)$/),zn=m?+m[1]:0;
+  if(!(e>=100000&&e<=900000&&n>0&&n<1e7))return '⚠ Revisa la coordenada: el Este tiene 6 dígitos y el Norte hasta 7';
+  if(zn<1||zn>60)return '⚠ Indica la zona UTM de la coordenada (ej: 18S)';
+  const g=utmLL(+e,+n,zn,m[2]!=='N');
+  pon('c-lat',g.lat.toFixed(6));pon('c-lng',g.lng.toFixed(6));pon('c-acc','');
+  pon('c-utme',e);pon('c-utmn',n);pon('c-zona',z);pon('uz',z);
+  r.style.display='block';
+  r.textContent=`UTM ${z}: E ${parseInt(e).toLocaleString()} | N ${parseInt(n).toLocaleString()} (manual) · Lat ${g.lat.toFixed(6)}, Lng ${g.lng.toFixed(6)}`;
+  marcarCambio();
+  return '';
 }
 
 // ── FOTOS CALICATA ──
@@ -867,16 +1032,17 @@ function renderFotoSlots(){
 }
 async function onFotoSlot(ev,i){
   const f=ev.target.files[0]; if(!f)return;
-  const b64=await compressImg(f,1200,0.7);
-  calFotos[i]=b64;
+  ev.target.value='';
+  try{calFotos[i]=await compressImg(f,1200,0.7);}
+  catch(e){showErr('⚠ No se pudo leer esa foto. Prueba con otra o en formato JPG.');return;}
+  marcarCambio();
   renderFotoSlots();
   // Avisar si hay fotos
   const hayFoto=calFotos.some(f=>f!==null);
   document.getElementById('foto-warn').style.display=hayFoto?'block':'none';
-  ev.target.value='';
 }
 function borrarFotoSlot(i){
-  calFotos[i]=null;
+  calFotos[i]=null; marcarCambio();
   renderFotoSlots();
   const hayFoto=calFotos.some(f=>f!==null);
   document.getElementById('foto-warn').style.display=hayFoto?'block':'none';
@@ -884,7 +1050,7 @@ function borrarFotoSlot(i){
 
 // ── COMPRIMIR IMAGEN ──
 function compressImg(file,maxPx,quality){
-  return new Promise(resolve=>{
+  return new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=e=>{
       const img=new Image();
@@ -896,8 +1062,10 @@ function compressImg(file,maxPx,quality){
         canvas.getContext('2d').drawImage(img,0,0,w,h);
         resolve(canvas.toDataURL('image/jpeg',quality));
       };
+      img.onerror=()=>reject(new Error('imagen'));
       img.src=e.target.result;
     };
+    reader.onerror=()=>reject(reader.error);
     reader.readAsDataURL(file);
   });
 }
@@ -915,6 +1083,7 @@ async function guardarCal(){
   try{
     const editIdx=btn.dataset.editIdx!==undefined&&btn.dataset.editIdx!==''?parseInt(btn.dataset.editIdx):-1;
     const existingUid=btn.dataset.uid||'';
+    const eU=utmM(); if(eU){showErr(eU);return fin();}
     const r=leerCalicataFormulario(existingUid||nuevoUID(),[...calFotos]);   // geoc_comun.js
     if(r.error){showErr(r.error);return fin();}
     const cal=r.cal, cid=cal.id, uid=cal.uid, hs=cal.hs;
@@ -923,29 +1092,28 @@ async function guardarCal(){
     const dup=(p.cals||[]).findIndex((c,i)=>i!==editIdx&&String(c.id).trim().toUpperCase()===cid.toUpperCase());
     if(dup>=0){showErr(`⚠ Ya existe la calicata ${cid} en este proyecto. Ábrela con ✏️ Editar para modificarla.`);return fin();}
     if(!p.cals)p.cals=[];
+    const antes=[...p.cals];
     let idx;
     if(editIdx>=0){p.cals[editIdx]=cal;idx=editIdx;}
     else{p.cals.push(cal);idx=p.cals.length-1;}
-    guardarLocal();
+    if(!await guardarLocal()){p.cals=antes;return fin();}   // el borrador se conserva
+    await limpio();
     // Desde aquí el formulario queda "en edición" de esta calicata: guardar otra vez la actualiza, no la duplica
     btn.dataset.editIdx=idx;btn.dataset.uid=uid;
     document.getElementById('btn-exp').style.display='flex';
     document.getElementById('btn-del-cal').style.display='block';
     document.getElementById('btn-del-cal').dataset.idx=idx;
     document.getElementById('btn-del-cal').dataset.uid=uid;
-    toast('Enviando...');
-    // Filas a enviar (una por horizonte). Si queda algo pendiente de esta calicata en la cola, se reemplaza.
-    const filas=filasSheet(cal,p.nom,`${p.ano}-${p.cod}`);   // geoc_comun.js
-    let pend=gP().filter(r=>r.calicataUID!==uid||r.accion==='eliminar');
-    let ok=true;
-    for(let k=0;k<filas.length;k++){
-      if(!ok){pend.push(filas[k]);continue;}
-      try{await enviar(filas[k]);}
-      catch(e){ok=false;pend.push(filas[k]);}
+    if(!SU)toast(`${cid} guardada solo en este teléfono (prueba)`,'ok');
+    else{
+      encolar({uid,accion:'guardar',id:cid,filas:filasSheet(cal,p.nom,`${p.ano}-${p.cod}`)});showPend();
+      toast(`${cid} guardada en el teléfono. Enviando...`,'ok');
+      // El envío sigue aparte: no bloquea el formulario
+      procesarCola().then(()=>{
+        const queda=gP().some(x=>x.uid===uid);
+        toast(queda?`${cid} está en el teléfono. Falta confirmar en el Sheet; se reintentará solo`:`${cid} confirmada en el Sheet ✓`,queda?'warn':'ok');
+      });
     }
-    sP(pend);
-    toast(!SU?`${cid} guardada solo en este teléfono (prueba)`:ok?`${cid} ${editIdx>=0?'actualizada':'guardada'} en el Sheet ✓`:'Guardado en el teléfono (sin conexión). Usa 🔄 al tener señal','ok');
-    showPend();
     // Aviso fotos
     const hayFoto=calFotos.some(f=>f!==null);
     if(hayFoto)document.getElementById('foto-warn').style.display='block';
@@ -1030,7 +1198,7 @@ function bldPanoPDF(pr,pg){
   const V='#76892F',VO='#5A6A1A',VF='#EDF1E0';
   let h=`<div style="display:flex;border:1.5px solid ${VO};margin-bottom:5mm;background:${VF};padding:4px 8px;align-items:center">
     <img src="${LOGO}" style="height:10mm;margin-right:8px">
-    <div><div style="font-size:10px;font-weight:bold;color:${VO}">${pr.nom}</div>
+    <div><div style="font-size:10px;font-weight:bold;color:${VO}">${esc(pr.nom)}</div>
     <div style="font-size:8px;color:#666">Foto Panorámica del Proyecto</div></div>
   </div>`;
   h+=`<div style="display:grid;grid-template-columns:${pr.fotos.length===1?'1fr':'1fr 1fr'};gap:5mm">`;
@@ -1058,16 +1226,40 @@ function toast(msg,type=''){
 // ── INIT ──
 document.getElementById('app-ver').textContent=APP_VERSION;
 if(typeof GEOC_COMUN_VERSION==='undefined'||GEOC_COMUN_VERSION!==COMUN_REQ){
-  setTimeout(()=>showErr('⚠ Falta o está desactualizado geoc_comun.js. Cierra y vuelve a abrir la app (o agrega ?v=7.1 a la dirección). No registres datos hasta que desaparezca este aviso.'),300);
+  setTimeout(()=>showErr('⚠ Falta o está desactualizado geoc_comun.js. Cierra y vuelve a abrir la app con señal. No registres datos hasta que desaparezca este aviso.'),300);
 }
 // Evitar que el navegador sugiera textos escritos antes (p. ej. ensayos) en los campos de cota
 const sinAuto=root=>root.querySelectorAll&&root.querySelectorAll('input:not([type=file]):not([type=checkbox]),textarea').forEach(i=>i.setAttribute('autocomplete','off'));
 sinAuto(document);
 new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(sinAuto))).observe(document.body,{childList:true,subtree:true});
+// Funcionamiento sin señal: sw.js guarda la app completa en el teléfono
+let _sw=null;
+function actualizarApp(){if(_sw&&_sw.waiting)_sw.waiting.postMessage('activar');}
+if('serviceWorker' in navigator){
+  const habia=!!navigator.serviceWorker.controller; let recarga=false;
+  const aviso=()=>{if(_sw.waiting&&navigator.serviceWorker.controller)document.getElementById('nueva-ver').style.display='block';};
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(habia&&!recarga){recarga=true;location.reload();}});
+  navigator.serviceWorker.register('./sw.js').then(g=>{
+    _sw=g; aviso();
+    g.addEventListener('updatefound',()=>{const n=g.installing;n.addEventListener('statechange',()=>{if(n.state==='installed')aviso();});});
+  }).catch(e=>console.warn('Sin modo sin señal',e));
+}
+window.addEventListener('online',()=>procesarCola());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)respaldar();else procesarCola();});
+window.addEventListener('pagehide',respaldar);
+
 iniNav();
 renderFotoSlots();
-renProy();
-showPend();
+(async()=>{
+  try{
+    await cargarLocal();
+    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+    renProy(); await revisarBorrador();
+  }catch(e){
+    console.error(e);showErr('⚠ No se pudo abrir el almacenamiento del teléfono. No registres datos; cierra y vuelve a abrir la app fuera del modo privado.');
+  }
+  showPend(); procesarCola();
+})();
 
 </script>
 </body>
