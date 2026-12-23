@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--
-  GEOC — App de terreno Calicatas · V2 prueba 8 (23-12-2026), basada en la v7.1
+  GEOC — App de terreno Calicatas · V2 prueba 9 (23-12-2026), basada en la v7.1
   Al publicar una versión nueva: cambiar APP_VERSION aquí, VERSION en sw.js y, si cambia geoc_comun.js, su versión.
+  Prueba 9: «+ Horizonte» y «Guardar» quedan solo en la barra fija.
   Prueba 8: nivel freático con opción «No detectado»; el primer horizonte parte en 0.00 y las cotas entre horizontes
     se validan al escribir y al guardar; muestras en tarjetas, con un botón por tipo y cantidad con − y +;
     color secundario con opción «No aplica».
@@ -395,14 +396,12 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
         <div class="vm" id="vc"></div>
       </div>
       <div id="ec"></div>
-      <button class="btn btn-g btn-full" onclick="agregarH()">+ Agregar Horizonte</button>
     </div>
 
     <div class="ef"><label>Observaciones Generales</label><textarea id="c-obs" placeholder="Observaciones generales de la calicata..."></textarea></div>
 
     <div style="display:flex;gap:10px;margin-bottom:24px">
-      <button class="btn btn-v" style="flex:1" id="btn-grd" data-edit-idx="" data-uid="" onclick="guardarCal()">💾 Guardar calicata</button>
-      <button class="btn btn-g" id="btn-exp" style="display:none" onclick="expPDF()">📄 PDF</button>
+      <button class="btn btn-g btn-full" id="btn-exp" style="display:none" onclick="expPDF()">📄 PDF</button>
     </div>
     <div style="margin-bottom:32px">
       <button class="btn btn-r btn-full" id="btn-del-cal" style="display:none" onclick="eliminarCal()">🗑 Eliminar calicata</button>
@@ -411,7 +410,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
   <div class="hbar"><div>
     <button class="btn btn-g" onclick="agregarH()">+ Horizonte</button>
     <button class="btn btn-g" onclick="abrirCopiar()">Copiar</button>
-    <button class="btn btn-v" onclick="guardarCal()">Guardar</button>
+    <button class="btn btn-v" id="btn-grd" data-edit-idx="" data-uid="" onclick="guardarCal()">Guardar</button>
   </div></div>
 </div>
 
@@ -558,7 +557,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 <script src="./geoc_comun.js?v=V2-4"></script>
 <script>
 // ── CONSTANTES ──
-const APP_VERSION='V2 prueba 8';
+const APP_VERSION='V2 prueba 9';
 const COMUN_REQ='V2-4'; // versión de geoc_comun.js que necesita esta página
 const SU='';  // MODO DE PRUEBA: vacío = no se envía nada. Aquí irá el Apps Script de un Sheet de prueba.
 // Único punto de envío al servidor
@@ -1231,7 +1230,7 @@ async function guardarCal(){
   const btn=document.getElementById('btn-grd');
   if(btn.disabled)return; // evitar doble envío
   btn.disabled=true;btn.textContent='Guardando...';
-  const fin=()=>{btn.disabled=false;btn.textContent='💾 Guardar calicata';};
+  const fin=()=>{btn.disabled=false;btn.textContent='Guardar';};
   try{
     const editIdx=btn.dataset.editIdx!==undefined&&btn.dataset.editIdx!==''?parseInt(btn.dataset.editIdx):-1;
     const existingUid=btn.dataset.uid||'';
