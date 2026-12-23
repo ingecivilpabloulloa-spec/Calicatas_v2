@@ -2,15 +2,33 @@
 // Usa Leaflet (leaflet.js, incluido en el repositorio) y funciones de index.html y geoc_comun.js.
 // Al mover una calicata se guarda la posición nueva y se conserva la original en cal.origen.
 
-// Clave de ArcGIS Location Platform para la imagen satelital, limitada a este sitio. Vacía = mapa de calles.
-const CLAVE_MAPA='';
-const FONDO=CLAVE_MAPA?{
+// Clave de ArcGIS Location Platform para la imagen satelital. Es pública (va en el código): solo sirve para mapas base
+// y solo desde este sitio. Vence el 23-12-2027. Vacía = mapa de calles.
+const CLAVE_MAPA='AAPTa7tgwsOKAunoTMhCv5Y-81g..BA6W__5MrSYBrWH6ji6eyiF8B3LKdFPSxQwHEN0RVgTpdUBRKgMrv8SkiBMWmfX9hGM7KCQhQ2eNP9KKtsdATBJOimwDXdHn0wuOVDaA1vO1wTuMn4SrbRBw3OqkYFZB6BhKoTUlxKZDxGYwGTnOHp2spj3PtFEE1cqahbkfsuGPb5O2slHP0JhU0D8glafXojYfSW4OUkpl8S1Yuz3Wa7TM_hKlhhPPofJQAywP5nR9FwY2TrRktiScdODPYOI.AT1_yTrzHheb';
+const SATELITE={
   url:`https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${CLAVE_MAPA}`,
   op:{maxNativeZoom:18,maxZoom:21,attribution:'Powered by <a href="https://www.esri.com">Esri</a> | Esri, Maxar, Earthstar Geographics, and the GIS User Community'}
-}:{
+},CALLES={
   url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   op:{maxNativeZoom:19,maxZoom:21,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}
 };
+let fondo=null;
+// Pone el fondo del mapa. Si hay señal y no llega ninguna imagen satelital, pasa solo al mapa de calles.
+function ponerFondo(sat){
+  if(fondo)fondo.remove();
+  const f=sat?SATELITE:CALLES; let bien=0,mal=0,avisado=false;
+  elP('m-fondo').style.display=sat?'none':'';
+  fondo=L.tileLayer(f.url,{...f.op,referrerPolicy:'strict-origin-when-cross-origin'})
+    .on('tileload',()=>{bien++;avisado=false;})
+    .on('tileerror',function(){
+      mal++;
+      if(sat&&!bien&&navigator.onLine){
+        const cap=this; if(mal===3)setTimeout(()=>{if(fondo===cap&&!bien)ponerFondo(false);},0);
+        return;
+      }
+      if(!avisado){avisado=true;toast('No se pudo cargar parte del fondo del mapa. Revisa la señal.','warn');}
+    }).addTo(mapa);
+}
 let mapa=null,pines=null,selM=null;
 const calsM=()=>proys[curP].cals||[];
 const tieneXY=c=>c.lat!==''&&c.lng!==''&&!isNaN(num(c.lat))&&!isNaN(num(c.lng));
@@ -22,13 +40,10 @@ function abrirMapa(){
   if(!mapa){
     mapa=L.map('mapa',{zoomControl:false}).setView([-38.74,-72.6],6);
     L.control.zoom({position:'topright'}).addTo(mapa); L.control.scale({imperial:false}).addTo(mapa);
-    let avisado=false;
-    L.tileLayer(FONDO.url,{...FONDO.op,referrerPolicy:'strict-origin-when-cross-origin'}).on('tileerror',()=>{if(!avisado){avisado=true;toast('No se pudo cargar el fondo del mapa. Revisa la señal.','warn');}})
-      .on('load',()=>{avisado=false;}).addTo(mapa);
+    ponerFondo(!!CLAVE_MAPA);
     pines=L.layerGroup().addTo(mapa);
     new ResizeObserver(()=>mapa.invalidateSize({animate:false})).observe(elP('mapa'));   // el centro debe coincidir con la cruz
   }
-  elP('m-fondo').style.display=CLAVE_MAPA?'none':'';
   const con=calsM().filter(tieneXY); selM=null;
   verMapa(); mapa.invalidateSize({animate:false});   // primero los botones: cambian el alto del mapa
   if(con.length)mapa.fitBounds(con.map(c=>[num(c.lat),num(c.lng)]),{padding:[50,50],maxZoom:18,animate:false});

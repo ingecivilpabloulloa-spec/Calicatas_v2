@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <!--
-  GEOC — App de terreno Calicatas · V2 prueba 9 (23-12-2026), basada en la v7.1
+  GEOC — App de terreno Calicatas · V2 prueba 10 (23-12-2026), basada en la v7.1
   Al publicar una versión nueva: cambiar APP_VERSION aquí, VERSION en sw.js y, si cambia geoc_comun.js, su versión.
+  Prueba 10: imagen satelital en el mapa (si falla, mapa de calles); opciones de 44 px para tocarlas con guantes;
+    barras más bajas con el teléfono horizontal; en tablet y computador, horizontes a la izquierda y formulario a la derecha.
   Prueba 9: «+ Horizonte» y «Guardar» quedan solo en la barra fija.
   Prueba 8: nivel freático con opción «No detectado»; el primer horizonte parte en 0.00 y las cotas entre horizontes
     se validan al escribir y al guardar; muestras en tarjetas, con un botón por tipo y cantidad con − y +;
@@ -212,6 +214,40 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 .pin span{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:#fff;color:var(--vo);border:2px solid var(--v);border-radius:8px;padding:3px 8px;font-size:13px;font-weight:700;white-space:nowrap}
 .pin i{position:absolute;bottom:0;left:50%;margin-left:-7px;border:7px solid transparent;border-top:14px solid var(--v);border-bottom:0}
 .pin.sel span{background:var(--v);color:#fff;border-color:#fff}.pin.sel i{border-top-color:#fff}
+/* Opciones y botones cómodos para el dedo, también con guantes */
+.chip{min-height:44px;display:inline-flex;align-items:center;padding:8px 15px;font-size:15px;border-radius:22px}
+.chips{gap:8px}
+.btn,.lh .back,.ec .eh button{min-height:44px}
+.lh{padding-top:8px;padding-bottom:8px}
+.ef input,.ef select,.fl input,.fl select,.oi{min-height:44px;font-size:16px}
+.ef textarea{font-size:16px;font-family:inherit}
+input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:middle}
+/* Teléfono horizontal: el encabezado se va con el desplazamiento y las barras son más bajas */
+@media (orientation:landscape) and (max-height:480px) and (min-width:560px){
+  .lh{position:static;padding-top:4px;padding-bottom:4px}
+  .lh .back{min-height:36px}
+  .hnav{top:0;padding:4px 12px}
+  .hnav button{min-height:36px;padding:2px 12px}
+  .hnav button small{display:inline;margin-left:6px}
+  .hbar{padding:4px 12px calc(4px + env(safe-area-inset-bottom))}
+  .hbar .btn{min-height:40px;padding:4px 6px}
+  #sc>.cont{padding-bottom:64px}
+  .toast{bottom:60px}
+  .mpie{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:4px 12px calc(4px + env(safe-area-inset-bottom))}
+  .mpie>div:first-child{flex:1 1 100%}.mpie .btns{margin-top:0;flex:2}.mpie .btns:last-child{flex:1}.mpie .btn{min-height:40px;padding:4px 6px}
+}
+/* Tablet y computador: horizontes a la izquierda y formulario a la derecha, en el mismo orden */
+@media (min-width:760px) and (min-height:481px){
+  .cont,.hbar div{max-width:900px}
+  #sc.active{display:grid!important;grid-template-columns:190px minmax(0,1fr)}
+  #sc .lh{grid-column:1/-1}
+  #sc .hnav{flex-direction:column;align-self:start;height:calc(100vh - var(--hh,56px) - 70px);overflow:hidden auto;border-bottom:0;border-right:1px solid var(--vc);padding:14px 12px}
+  #sc .hnav button{width:100%;text-align:left;min-height:52px}
+  #sc>.cont{width:100%}
+  .hbar{left:190px}
+  .foto-slots{grid-template-columns:repeat(3,1fr)}
+  #lista-cals{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:start}
+}
 /* Print */
 #pdfct .pp{display:none;flex-direction:column;width:215.9mm;min-height:279.4mm;padding:8mm 8mm 6mm 8mm;box-sizing:border-box;background:#fff;page-break-after:always}
 @media print{
@@ -457,7 +493,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
   <div class="mapc"><div id="mapa"></div><div class="mcruz" id="m-cruz"></div></div>
   <div class="mpie">
     <div id="m-info"></div>
-    <div id="m-fondo" style="color:#7a5200;margin-top:4px">Fondo de calles: falta activar la imagen satelital.</div>
+    <div id="m-fondo" style="color:#7a5200;margin-top:4px">No cargó la imagen satelital: se muestra el mapa de calles. <button class="btn btn-s" onclick="ponerFondo(true)">Reintentar</button></div>
     <div class="btns">
       <button class="btn btn-g" id="m-centro" onclick="ponerCentro()">Poner en el centro</button>
       <button class="btn btn-g" id="m-volver" onclick="volverOriginal()">Deshacer ajuste</button>
@@ -557,7 +593,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 <script src="./geoc_comun.js?v=V2-4"></script>
 <script>
 // ── CONSTANTES ──
-const APP_VERSION='V2 prueba 9';
+const APP_VERSION='V2 prueba 10';
 const COMUN_REQ='V2-4'; // versión de geoc_comun.js que necesita esta página
 const SU='';  // MODO DE PRUEBA: vacío = no se envía nada. Aquí irá el Apps Script de un Sheet de prueba.
 // Único punto de envío al servidor
@@ -945,8 +981,13 @@ function nuevaCal(){
 // ── NAVEGACIÓN ENTRE HORIZONTES (v7.2) ──
 const tarjetas=()=>[...document.querySelectorAll('#ec .ec')];
 const valH=(c,k)=>document.getElementById(`e${c.dataset.id}-${k}`)?.value||'';
+// Alto que tapan arriba el encabezado y la barra de horizontes (en tablet la barra va al costado; en horizontal el encabezado no queda fijo)
+function altoFijo(){
+  const l=document.querySelector('#sc .lh'),n=document.getElementById('hnav');
+  return (getComputedStyle(l).position==='sticky'?l.offsetHeight:0)+(getComputedStyle(n).flexDirection==='column'?0:n.offsetHeight);
+}
 function irA(el){
-  const y=el?el.getBoundingClientRect().top+scrollY-document.querySelector('#sc .lh').offsetHeight-document.getElementById('hnav').offsetHeight-8:0;
+  const y=el?el.getBoundingClientRect().top+scrollY-altoFijo()-8:0;
   window.scrollTo({top:Math.max(0,y),behavior:'smooth'});
 }
 // Abre un horizonte, pliega los demás y lleva la pantalla hasta él
@@ -983,7 +1024,7 @@ function refNav(){
 }
 function marcaNav(){
   const nav=document.getElementById('hnav'); if(!nav.offsetParent)return;
-  const lim=nav.getBoundingClientRect().bottom+40; let k=0;
+  const lim=altoFijo()+40; let k=0;
   tarjetas().forEach((c,i)=>{if(c.getBoundingClientRect().top<=lim)k=i+1;});
   [...nav.children].forEach((b,i)=>{
     if(i===k&&!b.classList.contains('act'))nav.scrollLeft=b.offsetLeft-nav.clientWidth/2+b.offsetWidth/2;
@@ -1005,6 +1046,7 @@ function iniNav(){
   ec.addEventListener('change',refNav);
   new MutationObserver(refNav).observe(ec,{childList:true});
   window.addEventListener('scroll',marcaNav,{passive:true});
+  window.addEventListener('resize',()=>{if(document.getElementById('sc').classList.contains('active'))refNav();});   // al girar el teléfono
 }
 
 // ── COPIAR HORIZONTE DE OTRA CALICATA (v7.2) ──
@@ -1413,9 +1455,9 @@ renderFotoSlots();
 })();
 
 </script>
-<script src="./guia.js?v=8"></script>
+<script src="./guia.js?v=9"></script>
 <script src="./porchet.js?v=4"></script>
 <script src="./leaflet.js"></script>
-<script src="./mapa.js?v=4"></script>
+<script src="./mapa.js?v=5"></script>
 </body>
 </html>

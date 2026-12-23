@@ -70,7 +70,7 @@ function plegarG(x){
   if(!valorG(n,k)||(k==='cS'&&gChip('cS-'+n)!=='No aplica'&&!(gChip('cS-'+n)&&gChip('ma-'+n))))return;
   x.classList.add('plg'); marcarFaltas();
   // Si el campo quedó sobre el borde de la pantalla, se vuelve a él para no perder el lugar
-  if(x.getBoundingClientRect().top<document.getElementById('hnav').getBoundingClientRect().bottom)irA(x);
+  if(x.getBoundingClientRect().top<altoFijo())irA(x);
 }
 (()=>{
   const ec=document.getElementById('ec');
