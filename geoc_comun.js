@@ -7,7 +7,7 @@
    Formulario de calicata (horizontes, chips, validaciones), filas para el Sheet y PDF de estratigrafía.
    Lo cargan index.html y panel_oficina_geoc.html: un cambio aquí aplica a ambos.
    Requiere que la página defina toast(msg,tipo) y showErr(msg). */
-const GEOC_COMUN_VERSION='V2-2';
+const GEOC_COMUN_VERSION='V2-3';
 const LOGO='./geoc_logo.png';
 const UM={GW:'Grava bien graduada',GP:'Grava mal graduada',GM:'Grava limosa',GC:'Grava arcillosa','GW-GM':'Grava bien grad. con limo','GW-GC':'Grava bien grad. con arcilla','GP-GM':'Grava mal grad. con limo','GP-GC':'Grava mal grad. con arcilla',SW:'Arena bien graduada',SP:'Arena mal graduada',SM:'Arena limosa',SC:'Arena arcillosa','SW-SM':'Arena bien grad. con limo','SW-SC':'Arena bien grad. con arcilla','SP-SM':'Arena mal grad. con limo','SP-SC':'Arena mal grad. con arcilla',ML:'Limo de baja plasticidad',CL:'Arcilla de baja-media plasticidad',OL:'Suelo orgánico de baja plast.',MH:'Limo de alta plasticidad',CH:'Arcilla de alta plasticidad',OH:'Suelo orgánico de alta plast.',PT:'Turba','ROCA-SED':'Roca sedimentaria','ROCA-IGN':'Roca ígnea','ROCA-MET':'Roca metamórfica','RELL-C':'Relleno controlado','RELL-NC':'Relleno artificial no controlado','RELL-CONT':'Relleno contaminado','COB-VEG':'Cobertura vegetal',OTRO:'Otro'};
 const NL=['Trumao','Ñadis','Caliche','Pumicita','Mazacote','Relleno artificial'];
@@ -162,7 +162,15 @@ function sugerirUSCS(n){
     else if(pF>12){const esC=pl==='Media'||pl==='Media a Alta'||pl==='Alta';sug=fam+(esC?'C':'M');}
     else{const esC=pl==='Media'||pl==='Media a Alta'||pl==='Alta';sug=fam+(gq==='Bien graduada'?'W':'P')+'-'+fam+(esC?'C':'M');}
   }else{
-    const esOrg=ol==='Orgánico',altaP=pl==='Alta'||pl==='Media a Alta',dilR=di==='Rápida'||di==='Lenta';
+    const esOrg=ol==='Orgánico';
+    // Sin plasticidad y dilatancia no se distingue limo de arcilla: se piden en vez de suponer arcilla
+    const falta=[!pl&&'plasticidad',!esOrg&&!di&&'dilatancia'].filter(Boolean);
+    if(falta.length||(!esOrg&&di==='No realizado')){
+      sugEl.style.display=uscsEl.value?'none':'block';
+      sugEl.textContent=falta.length?`Para sugerir la clasificación USCS, indica ${falta.join(' y ')}.`:'Sin el ensayo de dilatancia no se puede sugerir entre limo y arcilla. Elige la clasificación.';
+      return;
+    }
+    const altaP=pl==='Alta'||pl==='Media a Alta',dilR=di==='Rápida'||di==='Lenta';
     if(esOrg){sug=altaP?'OH':'OL';}
     else if(altaP){sug=dilR?'MH':'CH';}
     else{sug=dilR?'ML':'CL';}

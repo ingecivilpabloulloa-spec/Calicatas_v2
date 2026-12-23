@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <!--
-  GEOC — App de terreno Calicatas · V2 prueba 6 (23-12-2026), basada en la v7.1
+  GEOC — App de terreno Calicatas · V2 prueba 7 (23-12-2026), basada en la v7.1
   Al publicar una versión nueva: cambiar APP_VERSION aquí, VERSION en sw.js y, si cambia geoc_comun.js, su versión.
+  Prueba 7: en suelos finos pide plasticidad y dilatancia antes de sugerir la clasificación USCS;
+    se actualiza sola en la lista de proyectos y avisa en las demás pantallas.
   Prueba 6: cada dato del horizonte se pliega al elegirlo y lo que falta queda en rojo (guia.js).
   Prueba 5: duplicar una calicata completa (sin número, muestras, fotos, coordenadas ni nivel freático).
   Prueba 4: mapa para ajustar la posición de las calicatas y exportar KMZ (mapa.js, leaflet.js, leaflet.css).
@@ -209,6 +211,9 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 
 <div id="val-banner" onclick="this.style.display='none'"><span id="val-banner-msg"></span></div>
 
+<!-- Aviso de versión nueva: visible en todas las pantallas -->
+<div id="nueva-ver" style="display:none;background:#fff8e1;color:#7a5200;padding:8px 14px;font-size:14px;text-align:center">Hay una versión nueva. <button class="btn btn-v" style="padding:8px 14px;font-size:14px;margin-left:6px" onclick="actualizarApp()">Actualizar</button></div>
+
 <!-- PANTALLA: Proyectos -->
 <div id="sp" class="screen active">
   <div class="lh">
@@ -218,7 +223,6 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
     <span id="pend-b" class="pend-badge" style="display:none"></span>
   </div>
   <div class="cont">
-    <div class="hcop" id="nueva-ver" style="display:none">Hay una versión nueva. <button class="btn btn-s" onclick="actualizarApp()">Actualizar</button></div>
     <div class="hcop">Versión de prueba: guarda solo en este teléfono y no envía nada al Sheet. No la uses para registros reales.</div>
     <div style="display:flex;gap:10px;margin-bottom:16px">
       <button class="btn btn-v" style="flex:1" onclick="goTo('snp')">+ Nuevo Proyecto</button>
@@ -535,11 +539,11 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 
 <div id="toast" class="toast"></div>
 
-<script src="./geoc_comun.js?v=V2-2"></script>
+<script src="./geoc_comun.js?v=V2-3"></script>
 <script>
 // ── CONSTANTES ──
-const APP_VERSION='V2 prueba 6';
-const COMUN_REQ='V2-2'; // versión de geoc_comun.js que necesita esta página
+const APP_VERSION='V2 prueba 7';
+const COMUN_REQ='V2-3'; // versión de geoc_comun.js que necesita esta página
 const SU='';  // MODO DE PRUEBA: vacío = no se envía nada. Aquí irá el Apps Script de un Sheet de prueba.
 // Único punto de envío al servidor
 async function enviar(datos){
@@ -639,7 +643,7 @@ function descartarBorrador(){borrPend=null;document.getElementById('modal-borr')
 function goTo(id){
   document.querySelectorAll('.screen').forEach(s=>{s.style.display='none';s.classList.remove('active')});
   const t=document.getElementById(id);
-  if(t){t.style.display='block';t.classList.add('active');window.scrollTo(0,0);if(id==='sc')refNav();}
+  if(t){t.style.display='block';t.classList.add('active');window.scrollTo(0,0);if(id==='sc')refNav();if(id==='sp')verNueva();}
 }
 
 // ── PENDING BADGE ──
@@ -1354,18 +1358,27 @@ sinAuto(document);
 new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(sinAuto))).observe(document.body,{childList:true,subtree:true});
 // Funcionamiento sin señal: sw.js guarda la app completa en el teléfono
 let _sw=null;
-function actualizarApp(){if(_sw&&_sw.waiting)_sw.waiting.postMessage('activar');}
+async function actualizarApp(){
+  if(!_sw||!_sw.waiting)return;
+  await respaldar(); await guardarP();   // lo que se esté escribiendo se recupera al volver a abrir
+  _sw.waiting.postMessage('activar');
+}
+// En la lista de proyectos no hay nada a medio escribir: se actualiza sola. En las demás pantallas, avisa.
+function verNueva(){
+  if(!_sw||!_sw.waiting||!navigator.serviceWorker.controller)return;
+  if(document.getElementById('sp').classList.contains('active'))actualizarApp();
+  else document.getElementById('nueva-ver').style.display='block';
+}
 if('serviceWorker' in navigator){
   const habia=!!navigator.serviceWorker.controller; let recarga=false;
-  const aviso=()=>{if(_sw.waiting&&navigator.serviceWorker.controller)document.getElementById('nueva-ver').style.display='block';};
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(habia&&!recarga){recarga=true;location.reload();}});
   navigator.serviceWorker.register('./sw.js').then(g=>{
-    _sw=g; aviso();
-    g.addEventListener('updatefound',()=>{const n=g.installing;n.addEventListener('statechange',()=>{if(n.state==='installed')aviso();});});
+    _sw=g; verNueva();
+    g.addEventListener('updatefound',()=>{const n=g.installing;n.addEventListener('statechange',()=>{if(n.state==='installed')verNueva();});});
   }).catch(e=>console.warn('Sin modo sin señal',e));
 }
 window.addEventListener('online',()=>procesarCola());
-document.addEventListener('visibilitychange',()=>{if(document.hidden)respaldar();else procesarCola();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)respaldar();else{procesarCola();if(_sw)_sw.update().catch(()=>{});}});
 window.addEventListener('pagehide',respaldar);
 
 iniNav();
@@ -1382,7 +1395,7 @@ renderFotoSlots();
 })();
 
 </script>
-<script src="./guia.js?v=6"></script>
+<script src="./guia.js?v=7"></script>
 <script src="./porchet.js?v=4"></script>
 <script src="./leaflet.js"></script>
 <script src="./mapa.js?v=4"></script>

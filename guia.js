@@ -13,6 +13,7 @@ function faltantes(h){
   pide('tP','Tmáx partículas',pG>0);pide('tPr','T predominante',pG>0);
   pide('gq','graduación',grueso&&pF<=50);
   pide('ns','nombre del suelo');pide('cP','color principal');pide('ol','olor');
+  pide('di','dilatancia',pF>pG+pA&&h.ol!=='Orgánico'&&!/^(ROCA|RELL)/.test(h.us||''));   // la usa la sugerencia USCS
   pide('pl','plasticidad',fino);pide('fo','forma de partículas',grueso);pide('hu','humedad');
   pide('co','compacidad',pG+pA>50);pide('cn','consistencia',pF>50);
   pide('st','estructura');pide('ce','cementación');pide('or','origen');pide('mo','materia orgánica');pide('us','clasificación USCS');
@@ -47,8 +48,8 @@ function marcarFaltas(){
     c.querySelectorAll('.falta').forEach(x=>x.classList.remove('falta'));
     f.forEach(([k])=>campoG(n,k).classList.add('falta'));
     c.querySelectorAll('.cp').forEach(x=>{
-      const k=x.dataset.k,v=valorG(n,k),l=x.querySelector('label'),t=v||(OPCIONAL_G.includes(k)?'opcional':'falta');
-      if(!v&&!OPCIONAL_G.includes(k))x.classList.remove('plg');   // lo pendiente siempre queda a la vista
+      const k=x.dataset.k,v=valorG(n,k),l=x.querySelector('label'),op=OPCIONAL_G.includes(k)&&!f.some(y=>y[0]===k),t=v||(op?'opcional':'falta');
+      if(!v&&!op)x.classList.remove('plg');   // lo pendiente siempre queda a la vista
       if(l.dataset.v!==t)l.dataset.v=t;
       l.setAttribute('aria-expanded',String(!x.classList.contains('plg')));
     });
