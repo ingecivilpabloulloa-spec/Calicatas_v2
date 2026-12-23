@@ -95,7 +95,7 @@ function kmlProyecto(p){
   const x=t=>esc(String(t??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''));
   const pt=c=>{
     const hs=(c.hs||[]).map(h=>`H-${h.n}: ${h.ini||'?'} a ${h.fin||'?'} m, ${[h.us,h.ns||UM[h.us]].filter(Boolean).join(' ')||'sin clasificar'}`);
-    const d=[`UTM ${c.zona}: E ${c.utme}, N ${c.utmn} (WGS84)`,c.fec&&`Fecha: ${c.fec}`,c.pt&&`Profundidad: ${c.pt} m`,`Nivel freático: ${c.nf?c.nf+' m':'no detectado'}`,...hs,c.origen?'Posición ajustada en el mapa':''].filter(Boolean);
+    const d=[`UTM ${c.zona}: E ${c.utme}, N ${c.utmn} (WGS84)`,c.fec&&`Fecha: ${c.fec}`,c.pt&&`Profundidad: ${c.pt} m`,`Nivel freático: ${txtNF(c.nf)}`,...hs,c.origen?'Posición ajustada en el mapa':''].filter(Boolean);
     return `<Placemark><name>${x(c.id)}</name><description>${x(d.map(esc).join('<br>'))}</description><styleUrl>#c</styleUrl><Point><coordinates>${num(c.lng)},${num(c.lat)},0</coordinates></Point></Placemark>`;
   };
   return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${x(p.nom)} - Calicatas</name><Style id="c"><IconStyle><color>ff2f8976</color><scale>1.2</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle></Style>${p.cals.filter(tieneXY).map(pt).join('')}</Document></kml>`;

@@ -7,7 +7,7 @@
    Formulario de calicata (horizontes, chips, validaciones), filas para el Sheet y PDF de estratigrafía.
    Lo cargan index.html y panel_oficina_geoc.html: un cambio aquí aplica a ambos.
    Requiere que la página defina toast(msg,tipo) y showErr(msg). */
-const GEOC_COMUN_VERSION='V2-3';
+const GEOC_COMUN_VERSION='V2-4';
 const LOGO='./geoc_logo.png';
 const UM={GW:'Grava bien graduada',GP:'Grava mal graduada',GM:'Grava limosa',GC:'Grava arcillosa','GW-GM':'Grava bien grad. con limo','GW-GC':'Grava bien grad. con arcilla','GP-GM':'Grava mal grad. con limo','GP-GC':'Grava mal grad. con arcilla',SW:'Arena bien graduada',SP:'Arena mal graduada',SM:'Arena limosa',SC:'Arena arcillosa','SW-SM':'Arena bien grad. con limo','SW-SC':'Arena bien grad. con arcilla','SP-SM':'Arena mal grad. con limo','SP-SC':'Arena mal grad. con arcilla',ML:'Limo de baja plasticidad',CL:'Arcilla de baja-media plasticidad',OL:'Suelo orgánico de baja plast.',MH:'Limo de alta plasticidad',CH:'Arcilla de alta plasticidad',OH:'Suelo orgánico de alta plast.',PT:'Turba','ROCA-SED':'Roca sedimentaria','ROCA-IGN':'Roca ígnea','ROCA-MET':'Roca metamórfica','RELL-C':'Relleno controlado','RELL-NC':'Relleno artificial no controlado','RELL-CONT':'Relleno contaminado','COB-VEG':'Cobertura vegetal',OTRO:'Otro'};
 const NL=['Trumao','Ñadis','Caliche','Pumicita','Mazacote','Relleno artificial'];
@@ -48,8 +48,9 @@ function mkChips(ops,nm,allowO=false){
   if(allowO)h+=`<input class="oi" id="otro-${nm}" placeholder="Especificar...">`;
   return h;
 }
-function mkCol(nm){
+function mkCol(nm,noAplica){
   let h=`<div class="chips" id="chips-${nm}">`;
+  if(noAplica)h+=`<span class="chip" onclick="togC(this,'${nm}')">No aplica</span>`;
   CLS.forEach(c=>{h+=`<span class="chip" onclick="togC(this,'${nm}')" style="display:flex;align-items:center"><span class="cdot" style="background:${c.c}"></span>${c.n}</span>`;});
   h+=`<span class="chip otro-chip" onclick="togO('${nm}')">Munsell...</span></div><input class="oi" id="otro-${nm}" placeholder="Ej: 10YR 4/2">`;
   return h;
@@ -59,6 +60,12 @@ function togC(el,nm){
   document.querySelectorAll(`#chips-${nm} .chip:not(.otro-chip)`).forEach(c=>c.classList.remove('selected'));
   if(!estaba)el.classList.add('selected');
   const o=document.getElementById('otro-'+nm); if(o)o.style.display='none';   // el botón reemplaza al texto de "Otro..."
+  // Sin color secundario no hay manchas ni bandas, y al revés
+  const c=nm.match(/^(cS|ma)-(\d+)$/);
+  if(c&&!estaba&&gChip('cS-'+c[2])==='No aplica'){
+    const quitar=c[1]==='cS'?'ma':'cS';
+    document.querySelectorAll(`#chips-${quitar}-${c[2]} .chip`).forEach(x=>x.classList.remove('selected'));
+  }
   const m=nm.match(/^(gq|pl|di|ol)-(\d+)$/);
   if(m)setTimeout(()=>sugerirUSCS(parseInt(m[2])),50);
 }
@@ -188,31 +195,52 @@ function aplicarSug(n,sug){
 }
 
 // ── VALIDACIÓN COTAS ──
+// Revisa las cotas de todos los horizontes. Devuelve [{id,i,k,msg,val?}] con los errores entre horizontes:
+// k = campo con problema ('i' desde, 'f' hasta) y val = la cota que lo corrige, cuando es una sola.
+function erroresCotas(){
+  const errs=[];let ant=0,sigue=true;   // sigue: el horizonte anterior tiene "hasta" válido para comparar
+  document.querySelectorAll('.ec').forEach((card,i)=>{
+    const id=card.dataset.id,ini=num(document.getElementById(`e${id}-i`).value),fin=num(document.getElementById(`e${id}-f`).value);
+    if(sigue&&!isNaN(ini)&&Math.abs(ini-ant)>0.001)errs.push({id,i,k:'i',val:ant.toFixed(2),
+      msg:i===0?`H-1 debe partir en 0.00 m`:`H-${i+1} parte en ${ini.toFixed(2)} m, pero H-${i} termina en ${ant.toFixed(2)} m`});
+    if(!isNaN(ini)&&!isNaN(fin)&&fin<=ini)errs.push({id,i,k:'f',msg:`En H-${i+1}, "hasta" debe ser mayor que "desde"`});
+    sigue=!isNaN(fin); ant=fin;
+  });
+  return errs;
+}
 function valCotas(){
-  const cards=document.querySelectorAll('.ec'),pt=num(document.getElementById('c-pt').value)||null;
-  let errs=[],ant=null;
-  cards.forEach((card,i)=>{
-    const id=card.dataset.id;
-    const ii=document.getElementById(`e${id}-i`),fi=document.getElementById(`e${id}-f`);
-    if(ii)ii.classList.remove('ce');if(fi)fi.classList.remove('ce');
-    const ini=num(ii?.value),fin=num(fi?.value);
-    if(!isNaN(ini)&&!isNaN(fin)){
-      const esp=document.getElementById(`e${id}-e`);
-      if(esp)esp.textContent=(fin-ini>=0?(fin-ini).toFixed(2)+'m':'—');
-      if(fin<=ini){errs.push(`H-${i+1}: fin debe ser > inicio`);if(fi)fi.classList.add('ce');}
-      if(ant!==null&&Math.abs(ini-ant)>0.001){errs.push(`H-${i+1}: inicio(${ini}m) ≠ fin anterior(${ant}m)`);if(ii)ii.classList.add('ce');}
-      if(cards[i+1]){
-        const nid=cards[i+1].dataset.id,ni=document.getElementById(`e${nid}-i`);
-        if(ni&&(ni.value===''||Math.abs(num(ni.value)-ant)<0.01))ni.value=fin.toFixed(2);
-      }
-      ant=fin;
+  const cards=[...document.querySelectorAll('.ec')],pt=num(document.getElementById('c-pt').value);
+  const campo=(c,k)=>document.getElementById(`e${c.dataset.id}-${k}`);
+  // Si cambia "hasta", el "desde" siguiente lo acompaña mientras esté vacío o coincida con el valor anterior
+  cards.forEach((c,i)=>{
+    const f=campo(c,'f'),fin=num(f.value); if(isNaN(fin))return;
+    const sig=cards[i+1]&&campo(cards[i+1],'i');
+    if(sig&&(sig.value===''||(f.dataset.prev&&Math.abs(num(sig.value)-num(f.dataset.prev))<0.001)))sig.value=fin.toFixed(2);
+    f.dataset.prev=fin;
+  });
+  const errs=erroresCotas();
+  cards.forEach(c=>{
+    const id=c.dataset.id,mios=errs.filter(e=>e.id===id),ini=num(campo(c,'i').value),fin=num(campo(c,'f').value);
+    ['i','f'].forEach(k=>campo(c,k).classList.toggle('ce',mios.some(e=>e.k===k)));
+    document.getElementById(`e${id}-e`).textContent=fin>ini?(fin-ini).toFixed(2)+'m':'—';
+    // Aviso junto a los campos. Solo se rehace si cambió: así no se pierde el toque en su botón
+    const av=document.getElementById(`e${id}-cm`),clave=mios.map(e=>e.msg).join('|');
+    if(av.dataset.m!==clave){
+      av.dataset.m=clave; av.innerHTML=''; av.style.display=clave?'':'none';
+      mios.forEach(e=>{
+        const d=document.createElement('div'); d.textContent='⚠ '+e.msg+'. '; av.appendChild(d);
+        if(e.val!==undefined){const b=document.createElement('button');b.type='button';b.className='btn btn-s';b.style.cssText='display:block;margin:6px 0';
+          b.textContent=`Usar ${e.val} m`;b.onclick=()=>{campo(c,'i').value=e.val;valCotas();campo(c,'i').dispatchEvent(new Event('input',{bubbles:true}));};d.appendChild(b);}
+      });
     }
   });
-  if(pt!==null&&ant!==null&&Math.abs(ant-pt)>0.001)errs.push(`Prof.final(${ant}m) ≠ total(${pt}m)`);
+  const txt=errs.map(e=>e.msg),ult=cards.length?num(campo(cards[cards.length-1],'f').value):NaN;
+  if(!isNaN(pt)&&!isNaN(ult)&&Math.abs(ult-pt)>0.001)txt.push(`El último horizonte termina en ${ult.toFixed(2)} m y la profundidad total es ${pt.toFixed(2)} m`);
   const el=document.getElementById('vc');
-  if(!errs.length&&cards.length&&ant!==null){el.className='vm ok';el.textContent='✓ Cotas correctas';}
-  else if(errs.length){el.className='vm err';el.innerHTML=errs.map(e=>'⚠ '+e).join('<br>');}
-  else el.className='vm';
+  const completas=cards.length&&cards.every(c=>campo(c,'i').value!==''&&campo(c,'f').value!=='');
+  if(txt.length){el.className='vm err';el.innerHTML=txt.map(e=>'⚠ '+e).join('<br>');}
+  else if(completas){el.className='vm ok';el.textContent='✓ Cotas correctas';}
+  else{el.className='vm';el.textContent='';}
 }
 
 // ── AGREGAR ESTRATO ──
@@ -222,14 +250,16 @@ function addE(data){
   let is='',fs='';
   if(!data&&cards.length){const lid=cards[cards.length-1].dataset.id,lf=document.getElementById(`e${lid}-f`)?.value;if(lf){is=lf;}}
   if(data&&data.ini)is=data.ini;
+  if(!is&&!cards.length)is='0.00';   // el primer horizonte parte en la superficie
   if(data&&data.fin)fs=data.fin;
   const div=document.createElement('div');div.className='ec';div.dataset.id=n;div.id=`est-${n}`;
   div.innerHTML=`
   <div class="eh"><span>Horizonte ${n} <span class="espb" id="e${n}-e">—</span></span><button onclick="delE(${n})">Eliminar</button></div>
   <div class="efr">
-    <div class="fl"><label>Desde (m)</label><input type="text" inputmode="decimal" id="e${n}-i" value="${is}" placeholder="0.00" oninput="fmtDecLive(this);valCotas()" onblur="fmtDec(this);valCotas()"></div>
-    <div class="fl"><label>Hasta (m)</label><input type="text" inputmode="decimal" id="e${n}-f" value="${fs}" placeholder="0.50" oninput="fmtDecLive(this);valCotas();updC(${n})" onblur="fmtDec(this);valCotas();updC(${n})"></div>
+    <div class="fl"><label>Desde (m)</label><input type="text" inputmode="decimal" id="e${n}-i" value="${is}" placeholder="Falta" oninput="fmtDecLive(this);valCotas()" onblur="fmtDec(this);valCotas()"></div>
+    <div class="fl"><label>Hasta (m)</label><input type="text" inputmode="decimal" id="e${n}-f" value="${fs}" placeholder="Falta" oninput="fmtDecLive(this);valCotas();updC(${n})" onblur="fmtDec(this);valCotas();updC(${n})"></div>
   </div>
+  <div id="e${n}-cm" style="display:none;color:#c62828;font-size:13px;font-weight:600;margin-bottom:10px"></div>
   <div class="ef">
     <label>Tipo de horizonte</label>
     <div class="chips" id="chips-tip-${n}">
@@ -273,7 +303,7 @@ function addE(data){
       <input type="text" id="e${n}-nlo" placeholder="Especificar..." style="display:none;margin-top:6px">
     </div>
     <div class="ef"><label>Color principal</label>${mkCol('cP-'+n)}</div>
-    <div class="ef"><label>Color secundario (opcional)</label>${mkCol('cS-'+n)}
+    <div class="ef"><label>Color secundario</label>${mkCol('cS-'+n,true)}
       <div style="margin-top:7px">${mkChips(['Con manchas','Con bandas'],'ma-'+n)}</div>
     </div>
     <div class="ef"><label>Olor</label>${mkChips(['Ninguno','Térreo','Orgánico'],'ol-'+n,true)}</div>
@@ -303,8 +333,8 @@ function addE(data){
     </div>
   </div>
   <div class="ef"><label>Muestras del horizonte</label>
-    <table class="mt"><thead><tr><th>Cant.</th><th>Tipo</th><th>Cota (m)</th><th>Ensayo</th><th></th></tr></thead><tbody id="ms-${n}"></tbody></table>
-    <button class="bam" onclick="addM(${n})">+ Muestra</button>
+    <div id="ms-${n}"></div>
+    <div class="magr">${TIPOS_M.map(t=>`<button type="button" class="bam" onclick="addM(${n},'${t}')">+ ${t}</button>`).join('')}</div>
   </div>
   <div class="ef"><label>Observaciones del horizonte</label><textarea id="e${n}-obs" placeholder="Inclusiones, transiciones..."></textarea></div>
   `;
@@ -332,7 +362,7 @@ function cargarHorizonte(n,h){
     tc.forEach(c=>{c.classList.remove('selected');if(c.textContent.includes('Relleno contaminado'))c.classList.add('selected');});
   }
   const sv=(id,v)=>{const e=document.getElementById(id);if(e&&v!==undefined)e.value=v;};
-  sv(`e${n}-i`,h.ini);sv(`e${n}-f`,h.fin);
+  if(h.ini)sv(`e${n}-i`,h.ini);sv(`e${n}-f`,h.fin);
   sv(`e${n}-pBol`,h.pBol);sv(`e${n}-tBol`,h.tBol);
   sv(`e${n}-pG`,h.pG);sv(`e${n}-pA`,h.pA);sv(`e${n}-pF`,h.pF);
   sv(`e${n}-tP`,h.tP);sv(`e${n}-tPr`,h.tPr);
@@ -362,31 +392,41 @@ function togNL(n){const s=document.getElementById(`e${n}-nl`),i=document.getElem
 
 // ── MUESTRAS ──
 // Nota v6: el ensayo NO se autocompleta; se escribe solo si se designa en terreno.
-function addM(n){
-  const tb=document.getElementById(`ms-${n}`);
-  const ini=num(document.getElementById(`e${n}-i`)?.value)||0;
-  const finEl=document.getElementById(`e${n}-f`);
-  const fin=num(finEl?.value)||0;
-  const mid=ini<fin?((ini+fin)/2).toFixed(2):'';
-  const tr=document.createElement('tr');
-  tr.innerHTML=`<td><input type="number" value="1" min="1" max="20" style="width:45px;text-align:center;border:0.5px solid #ddd;border-radius:5px;padding:4px;font-size:13px"></td><td><select style="min-width:75px"><option value="">—</option><optgroup label="Inalteradas"><option>MIG</option><option>MIM</option><option>MIP</option></optgroup><optgroup label="Sacos"><option>Saco</option></optgroup></select></td><td><input type="text" inputmode="decimal" value="${mid}" style="width:72px;text-align:center;border:0.5px solid #ddd;border-radius:5px;padding:4px;font-size:13px" oninput="fmtDecLive(this)" onblur="vCM(this);fmtDec(this)" placeholder="0.00"></td><td><input type="text" placeholder="Ensayo" style="min-width:100px"></td><td><button class="bdel" onclick="this.closest('tr').remove()">×</button></td>`;
-  tb.appendChild(tr);
+const TIPOS_M=['Saco','MIG','MIM','MIP'];
+function addM(n,t){
+  const ini=num(document.getElementById(`e${n}-i`).value)||0,fin=num(document.getElementById(`e${n}-f`).value)||0;
+  addMData(n,{cant:1,t,co:ini<fin?((ini+fin)/2).toFixed(2):'',e:''});
 }
 function addMData(n,m){
-  const tb=document.getElementById(`ms-${n}`);if(!tb)return;
+  const cont=document.getElementById(`ms-${n}`);if(!cont)return;
   // Datos antiguos: el autollenado de versiones anteriores escribía el ensayo en la cota. Si no es número, se vacía y se marca.
-  const coTxt=String(m.co??'').trim(), coNum=/^-?\d+([.,]\d+)?\s*m?$/i.test(coTxt);
-  const coVal=coNum?coTxt.replace(/\s*m$/i,'').replace(',','.'):'';
-  const coMal=coTxt!==''&&!coNum;
-  m={...m,co:coVal};
-  const tr=document.createElement('tr');
-  tr.innerHTML=`<td><input type="number" value="${m.cant||1}" min="1" max="20" style="width:45px;text-align:center;border:0.5px solid #ddd;border-radius:5px;padding:4px;font-size:13px"></td><td><select style="min-width:75px"><option value="">—</option><optgroup label="Inalteradas"><option${m.t==='MIG'?' selected':''}>MIG</option><option${m.t==='MIM'?' selected':''}>MIM</option><option${m.t==='MIP'?' selected':''}>MIP</option></optgroup><optgroup label="Sacos"><option${m.t==='Saco'?' selected':''}>Saco</option></optgroup></select></td><td><input type="text" inputmode="decimal" value="${m.co||''}" class="${coMal?'ce':''}" title="${coMal?'Cota inválida en versión anterior: «'+coTxt.replace(/"/g,'')+'». Ingrese la cota.':''}" style="width:72px;text-align:center;border:0.5px solid #ddd;border-radius:5px;padding:4px;font-size:13px" oninput="fmtDecLive(this)" onblur="vCM(this);fmtDec(this)" placeholder="${coMal?'corregir':'0.00'}"></td><td><input type="text" placeholder="Ensayo" style="min-width:100px"></td><td><button class="bdel" onclick="this.closest('tr').remove()">×</button></td>`;
-  tb.appendChild(tr);
-  tr.querySelectorAll('input')[2].value=m.e||'';
-  // Tipo guardado que no está en la lista (datos antiguos): se agrega como opción para no perderlo
-  const tSel=tr.querySelector('select');
-  if(m.t&&tSel.value!==m.t){tSel.add(new Option(m.t,m.t,true,true));}
-  if(coMal)setTimeout(()=>showErr('⚠ Hay muestras con la cota mal guardada en una versión anterior (marcadas en rojo). Ingresa la cota correcta y guarda.'),300);
+  const coTxt=String(m.co??'').trim(), coNum=/^-?\d+([.,]\d+)?\s*m?$/i.test(coTxt), coMal=coTxt!==''&&!coNum;
+  const d=document.createElement('div');d.className='mu';d.dataset.t=m.t||'';
+  d.innerHTML=`<div class="mu1"><b></b><button type="button" class="paso" aria-label="Quitar una" onclick="pasoM(this,-1)">−</button><output class="mcant"></output><button type="button" class="paso" aria-label="Agregar una" onclick="pasoM(this,1)">+</button><button type="button" class="bdel" aria-label="Eliminar muestra" onclick="this.closest('.mu').remove()">×</button></div>
+  <div class="mu2"><div><label>Cota (m)</label><input class="mco" type="text" inputmode="decimal" placeholder="Falta" oninput="fmtDecLive(this)" onblur="vCM(this);fmtDec(this)"></div><div><label>Ensayo</label><input class="mens" type="text" placeholder="Opcional"></div></div>`;
+  cont.appendChild(d);
+  d.querySelector('.mcant').value=Math.max(1,parseInt(m.cant)||1);
+  const co=d.querySelector('.mco');co.value=coNum?coTxt.replace(/\s*m$/i,'').replace(',','.'):'';
+  d.querySelector('.mens').value=m.e||'';
+  pasoM(d.querySelector('.paso'),0);
+  if(coMal){
+    co.classList.add('ce');co.placeholder='Corregir';co.title=`Cota inválida en versión anterior: «${coTxt}». Ingrese la cota.`;
+    setTimeout(()=>showErr('⚠ Hay muestras con la cota mal guardada en una versión anterior (marcadas en rojo). Ingresa la cota correcta y guarda.'),300);
+  }
+}
+// Suma o resta una unidad y actualiza el nombre: "Saco" / "Sacos"
+function pasoM(b,paso){
+  const d=b.closest('.mu'),o=d.querySelector('.mcant'),c=Math.max(1,Math.min(20,parseInt(o.value)+paso));
+  o.value=c;
+  d.querySelector('b').textContent=d.dataset.t?txtMuestra(c,d.dataset.t).replace(/^\d+ /,''):'Sin tipo';
+  d.querySelector('.paso').disabled=c<=1;
+}
+// Muestras escritas en la tarjeta de un horizonte: [{cant,t,co,e}]
+const leerM=id=>[...document.querySelectorAll(`#ms-${id} .mu`)].map(d=>({cant:d.querySelector('.mcant').value,t:d.dataset.t,co:d.querySelector('.mco').value,e:d.querySelector('.mens').value}));
+// Resumen: "2 Sacos · 1 MIG"
+function resumenM(ms){
+  const t={};ms.forEach(m=>{const k=m.t||'sin tipo';t[k]=(t[k]||0)+(parseInt(m.cant)||1);});
+  return Object.entries(t).map(([k,c])=>txtMuestra(c,k)).join(' · ');
 }
 function vCM(inp){
   // Límites actuales del horizonte (pueden haber cambiado después de agregar la muestra)
@@ -395,9 +435,9 @@ function vCM(inp){
   // Buscar o crear mensaje de error inline junto al input
   let msg=inp.parentElement.querySelector('.vcm-err');
   if(!msg){msg=document.createElement('div');msg.className='vcm-err';msg.style.cssText='color:#c62828;font-size:12px;margin-top:3px;font-weight:600';inp.parentElement.appendChild(msg);}
-  if(v<=ini||v>=fin){
+  if(v<ini||v>fin){
     inp.classList.add('ce');
-    msg.textContent=`Cota entre ${(ini+0.01).toFixed(2)} y ${(fin-0.01).toFixed(2)}m`;
+    msg.textContent=`Cota entre ${ini.toFixed(2)} y ${fin.toFixed(2)} m`;
     msg.style.display='block';
     // Scroll suave hacia el mensaje (visible aunque el teclado esté abierto)
     setTimeout(()=>inp.scrollIntoView({behavior:'smooth',block:'center'}),100);
@@ -448,17 +488,7 @@ function leerCalicataFormulario(uid,fotos,borrador){
     const nl=nlS==='__o__'?nlO:nlS;
     const tipChip=document.querySelector(`#chips-tip-${id} .chip.selected`);
     const esVeg=tipChip&&tipChip.textContent.includes('vegetal');
-    const ms=[];
-    card.querySelectorAll(`#ms-${id} tr`).forEach(tr=>{
-      const c=tr.querySelectorAll('td');
-      if(c.length>=4){
-        const cant=String(parseInt(c[0].querySelector('input')?.value)||1);
-        const t=c[1].querySelector('select')?.value||'';
-        const co=c[2].querySelector('input')?.value||'';
-        const e=c[3].querySelector('input')?.value||'';
-        if(t||(borrador&&(co||e)))ms.push({cant,t,co,e});
-      }
-    });
+    const ms=leerM(id);
     hs.push({
       n:i+1,ini:document.getElementById(`e${id}-i`)?.value||'',fin:document.getElementById(`e${id}-f`)?.value||'',
       pBol:esVeg?'':document.getElementById(`e${id}-pBol`)?.value||'',
@@ -500,28 +530,19 @@ function validarFormulario(cid,cards){
     if(pG+pA+pF>0&&Math.abs(pG+pA+pF-100)>0.5)gE=true;
   });
   if(gE)return '⚠ Corrige graduación — gravas + arenas + finos debe sumar 100%';
-  // Validar muestra sin cota
-  let mErr=false;
-  cards.forEach(card=>{
-    const id=card.dataset.id;
-    card.querySelectorAll(`#ms-${id} tr`).forEach(tr=>{
-      const tds=tr.querySelectorAll('td');
-      if(tds.length>=3){
-        const tipo=tds[1].querySelector('select')?.value||'';
-        const cota=tds[2].querySelector('input')?.value||'';
-        if(tipo&&!cota)mErr=true;
-      }
-    });
-  });
-  if(mErr)return '⚠ Hay muestras sin cota registrada';
-  // Cotas: "hasta" mayor que "desde", y muestras dentro de su horizonte
+  // Cotas completas y seguidas, y muestras con cota dentro de su horizonte
+  for(let i=0;i<cards.length;i++){
+    const id=cards[i].dataset.id;
+    if(isNaN(num(document.getElementById(`e${id}-i`).value))||isNaN(num(document.getElementById(`e${id}-f`).value)))return `⚠ Completa "desde" y "hasta" en H-${i+1}`;
+  }
+  const eC=erroresCotas();if(eC.length)return '⚠ '+eC[0].msg;
   for(let i=0;i<cards.length;i++){
     const id=cards[i].dataset.id,ini=num(document.getElementById(`e${id}-i`).value),fin=num(document.getElementById(`e${id}-f`).value);
-    if(isNaN(ini)||isNaN(fin))return `⚠ Completa "desde" y "hasta" en H-${i+1}`;
-    if(fin<=ini)return `⚠ En H-${i+1}, "hasta" debe ser mayor que "desde"`;
-    for(const tr of document.querySelectorAll(`#ms-${id} tr`)){
-      const co=num(tr.querySelectorAll('input')[1].value);
-      if(!isNaN(co)&&(co<ini||co>fin))return `⚠ En H-${i+1} hay una muestra con cota ${co.toFixed(2)} m, fuera del horizonte`;
+    for(const m of leerM(id)){
+      const co=num(m.co);
+      if(!m.t)return `⚠ En H-${i+1} hay una muestra sin tipo. Elimínala y agrégala con el botón de su tipo`;
+      if(isNaN(co))return `⚠ En H-${i+1} hay una muestra sin cota`;
+      if(co<ini||co>fin)return `⚠ En H-${i+1} hay una muestra con cota ${co.toFixed(2)} m, fuera del horizonte`;
     }
   }
   return '';
@@ -530,8 +551,12 @@ function nuevoUID(){return Date.now().toString(36)+Math.random().toString(36).su
 // Filas para el Sheet (una por horizonte). El Apps Script, al recibir el horizonte 1,
 // borra las filas previas de ese CalicataUID y luego agrega las nuevas.
 function filasSheet(cal,proyecto,codProy){
-  return cal.hs.map(h=>({calicataUID:cal.uid,proyecto,codProy,ot:cal.ot,idCalicata:cal.id,fecha:cal.fec,profTotal:cal.pt,condMeteo:cal.met,nivelFreatico:cal.nf||'No detectado',nfObs:cal.nfobs,latitud:cal.lat,longitud:cal.lng,utmE:cal.utme,utmN:cal.utmn,utmZona:cal.zona,nEstrato:h.n,profInicio:h.ini,profFin:h.fin,pctBolones:h.pBol,tmaxBolones:h.tBol,pctGravas:h.pG,pctArenas:h.pA,pctFinos:h.pF,tmaxParticulas:h.tP,tPredominante:h.tPr,graduacion:h.gq,sucs:h.us,nombreSuelo:h.ns||UM[h.us]||'',nombreLocal:h.nl,colorPrincipal:h.cP,colorSecundario:h.cS,manchas:h.ma,olor:h.ol,dilatancia:h.di,resistenciaSeca:h.rs,plasticidad:h.pl,formaParticulas:h.fo,humedad:h.hu,compacidad:h.co,consistencia:h.cn,estructura:h.st,cementacion:h.ce,origen:h.or,materiaOrganica:h.mo,tipoMuestra:h.ms.map(m=>(m.cant&&m.cant!='1'?m.cant+' ':'')+m.t).join(' | '),cotaMuestra:h.ms.map(m=>m.co+'m').join(' | '),ensayo:h.ms.map(m=>m.e).join(' | '),obsEstrato:h.obs,obsGenerales:cal.obs}));
+  return cal.hs.map(h=>({calicataUID:cal.uid,proyecto,codProy,ot:cal.ot,idCalicata:cal.id,fecha:cal.fec,profTotal:cal.pt,condMeteo:cal.met,nivelFreatico:cal.nf||'',nfObs:cal.nfobs,latitud:cal.lat,longitud:cal.lng,utmE:cal.utme,utmN:cal.utmn,utmZona:cal.zona,nEstrato:h.n,profInicio:h.ini,profFin:h.fin,pctBolones:h.pBol,tmaxBolones:h.tBol,pctGravas:h.pG,pctArenas:h.pA,pctFinos:h.pF,tmaxParticulas:h.tP,tPredominante:h.tPr,graduacion:h.gq,sucs:h.us,nombreSuelo:h.ns||UM[h.us]||'',nombreLocal:h.nl,colorPrincipal:h.cP,colorSecundario:h.cS,manchas:h.ma,olor:h.ol,dilatancia:h.di,resistenciaSeca:h.rs,plasticidad:h.pl,formaParticulas:h.fo,humedad:h.hu,compacidad:h.co,consistencia:h.cn,estructura:h.st,cementacion:h.ce,origen:h.or,materiaOrganica:h.mo,tipoMuestra:h.ms.map(m=>(m.cant&&m.cant!='1'?m.cant+' ':'')+m.t).join(' | '),cotaMuestra:h.ms.map(m=>m.co+'m').join(' | '),ensayo:h.ms.map(m=>m.e).join(' | '),obsEstrato:h.obs,obsGenerales:cal.obs}));
 }
+
+// Nivel freático: profundidad en metros, 'No detectado', o vacío si no se registró
+const NF_ND='No detectado';
+const txtNF=nf=>!nf?'Sin registrar':nf===NF_ND?nf:nf+' m';
 
 // Texto de muestra para el PDF: "1 Saco", "2 Sacos", "1 MIG", "2 MIM"
 function txtMuestra(cant,t){
@@ -580,7 +605,7 @@ function bldPDFPages(pr,cal,cont){
       h+=`<div style="display:flex;border:1.5px solid ${VO};margin-bottom:3px"><div style="width:38mm;border-right:1px solid ${VO};padding:4px 6px;display:flex;align-items:center;justify-content:center"><img src="${LOGO}" style="width:100%;max-width:34mm"></div><div style="flex:1;border-right:1px solid ${VO};padding:4px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="font-size:11px;font-weight:bold;text-align:center;text-transform:uppercase;color:${VO}">Estratigrafía de Suelos</div><div style="font-size:7.5px;text-align:center;color:#666;margin-top:2px">Según Manual de Carreteras, Volumen 2, Tabla 2.503.202(3) A y B</div><div style="font-size:7.5px;text-align:center;color:#666">Sistema de Gestión de Calidad GEOC Laboratorio</div></div><div style="width:34mm;padding:4px 5px;background:${VF};display:flex;flex-direction:column;gap:3px;justify-content:center"><div style="display:flex;justify-content:space-between;font-size:7.5px"><span style="color:#666">Código</span><span style="font-weight:bold;color:${VO}">FM04</span></div><div style="display:flex;justify-content:space-between;font-size:7.5px"><span style="color:#666">Versión</span><span style="font-weight:bold;color:${VO}">1</span></div><div style="display:flex;justify-content:space-between;font-size:7.5px"><span style="color:#666">Fecha</span><span style="font-weight:bold;color:${VO}">08-10-2025</span></div><div style="display:flex;justify-content:space-between;font-size:7.5px"><span style="color:#666">Página</span><span style="font-weight:bold;color:${VO}">${pi+1} de ${nP}</span></div></div></div>`;
       h+=sec('I. Antecedentes Generales',fFull('Nombre del Proyecto u Obra',`<b>${pr.nom}</b>`,`<div style="border-left:1px solid ${V};padding:2px 6px;background:${VF};text-align:center;width:22mm;display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="font-size:7px;color:#666;font-weight:bold">OT N°</div><div style="font-size:15px;font-weight:bold;color:${VO}">${pr.ot}</div></div>`)+fFull('Dirección del Proyecto u Obra',pr.dir||'')+f2('Área / Comuna',pr.com||'','Código Proyecto',`${pr.ano} – ${pr.cod}`));
       h+=sec('II. Antecedentes del Cliente',f2('Nombre del Cliente',pr.cli||'','Solicitante',pr.sol||'')+f2('Mandante (Propietario)',pr.man||'','Profesional Responsable',pr.pro||'')+fFull('Inspector Técnico en Obra',pr.ins||''));
-      h+=sec('III. Identificación de la Muestra',`<div style="display:grid;grid-template-columns:1fr 1fr 1fr">${fI('Calicata N°',`<b>${cal.id}</b>`)}${fI('Fecha de Muestreo',cal.fec||'')}${fI('Prof. Total',`<b>${cal.pt||''} m</b>`)}</div><div style="display:grid;grid-template-columns:2fr 1fr">${fI('Ubicación UTM ('+(cal.zona||'19S')+')',cal.utme?`E: ${parseInt(cal.utme).toLocaleString()} m &nbsp;|&nbsp; N: ${parseInt(cal.utmn).toLocaleString()} m`:'')}${fI('Condición Meteorológica',cal.met||'')}</div><div style="display:grid;grid-template-columns:1fr 2fr">${fI('Prof. Nivel Freático',(cal.nf||'No detectado')+(cal.nf?' m':''))}${fI('Obs. Nivel Freático',cal.nfobs||'')}</div>`);
+      h+=sec('III. Identificación de la Muestra',`<div style="display:grid;grid-template-columns:1fr 1fr 1fr">${fI('Calicata N°',`<b>${cal.id}</b>`)}${fI('Fecha de Muestreo',cal.fec||'')}${fI('Prof. Total',`<b>${cal.pt||''} m</b>`)}</div><div style="display:grid;grid-template-columns:2fr 1fr">${fI('Ubicación UTM ('+(cal.zona||'19S')+')',cal.utme?`E: ${parseInt(cal.utme).toLocaleString()} m &nbsp;|&nbsp; N: ${parseInt(cal.utmn).toLocaleString()} m`:'')}${fI('Condición Meteorológica',cal.met||'')}</div><div style="display:grid;grid-template-columns:1fr 2fr">${fI('Prof. Nivel Freático',txtNF(cal.nf))}${fI('Obs. Nivel Freático',cal.nfobs||'')}</div>`);
     }else{
       h+=hdrCont(pi+1);
     }

@@ -8,3 +8,4 @@ Versión de prueba de la app de terreno para registrar calicatas. No reemplaza a
 - `porchet.js`: ensayo de infiltración Porchet, guardado en cada proyecto. Todavía no tiene destino en el Sheet.
 - `mapa.js`: ajuste de posiciones en el mapa y exportación a KMZ. `CLAVE_MAPA` es la clave de ArcGIS Location Platform, que debe quedar limitada a `ingecivilpabloulloa-spec.github.io`; sin ella se usa OpenStreetMap. Incluye Leaflet 1.9.4 (BSD-2).
 - `guia.js`: qué datos del horizonte se piden y cuáles son opcionales, el plegado y las marcas en rojo. No bloquea el guardado.
+- Validación (`geoc_comun.js`): no se guarda si los horizontes no parten en 0.00 m, dejan huecos o se superponen. La diferencia con la profundidad total solo se avisa. El nivel freático vacío ya no se envía como «No detectado»: hay que marcarlo.

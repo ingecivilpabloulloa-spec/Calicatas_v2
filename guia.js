@@ -12,18 +12,20 @@ function faltantes(h){
   if(!roca&&Math.abs(pG+pA+pF-100)>0.5)r.push(['gran','granulometría']);
   pide('tP','Tmáx partículas',pG>0);pide('tPr','T predominante',pG>0);
   pide('gq','graduación',grueso&&pF<=50);
-  pide('ns','nombre del suelo');pide('cP','color principal');pide('ol','olor');
+  pide('ns','nombre del suelo');pide('cP','color principal');pide('cS','color secundario');pide('ol','olor');
   pide('di','dilatancia',pF>pG+pA&&h.ol!=='Orgánico'&&!/^(ROCA|RELL)/.test(h.us||''));   // la usa la sugerencia USCS
   pide('pl','plasticidad',fino);pide('fo','forma de partículas',grueso);pide('hu','humedad');
   pide('co','compacidad',pG+pA>50);pide('cn','consistencia',pF>50);
   pide('st','estructura');pide('ce','cementación');pide('or','origen');pide('mo','materia orgánica');pide('us','clasificación USCS');
   return r;
 }
-const totalFaltas=cal=>(cal.hs||[]).reduce((s,h)=>s+faltantes(h).length,0);
+// Pendientes de los datos generales de la calicata: [id del campo, nombre]
+const faltantesCal=c=>[['c-pt','profundidad total',c.pt],['chips-met','condición meteorológica',c.met],['c-nf','nivel freático',c.nf]].filter(x=>!x[2]);
+const totalFaltas=cal=>faltantesCal(cal).length+(cal.hs||[]).reduce((s,h)=>s+faltantes(h).length,0);
 const txtFaltas=n=>`${n===1?'Falta':'Faltan'} ${n} dato${n===1?'':'s'}`;
 
 const CHIPS_G=['tip','gq','cP','cS','ol','di','rs','pl','fo','hu','co','cn','st','ce','or','mo'];
-const OPCIONAL_G=['cS','di','rs'];
+const OPCIONAL_G=['di','rs'];
 const campoG=(n,k)=>k==='gran'?document.getElementById(`e${n}-pG`).closest('.g3')
   :CHIPS_G.includes(k)?document.getElementById(`chips-${k}-${n}`).closest('.ef')
   :document.getElementById({ini:`e${n}-i`,fin:`e${n}-f`}[k]||`e${n}-${k}`).closest('.fl,.ef');
@@ -37,6 +39,13 @@ function prepararG(c){
     l.tabIndex=0; l.setAttribute('role','button');
     if(k==='tip'?!nueva:k==='di'||k==='rs'||valorG(n,k))f.classList.add('plg');
   });
+}
+// Marca los pendientes de los datos generales y devuelve cuántos son
+function marcarFaltasCal(){
+  const c=leerCalicataFormulario('',[],true).cal,f=faltantesCal(c);
+  ['c-pt','chips-met','c-nf'].forEach(id=>document.getElementById(id).closest('.fl,.ef').classList.toggle('falta',f.some(x=>x[0]===id)));
+  document.getElementById('nf-nd').classList.toggle('selected',c.nf===NF_ND);
+  return f.length;
 }
 // Marca pendientes y actualiza el resumen de cada campo. Devuelve los pendientes por tarjeta.
 function marcarFaltas(){
@@ -58,7 +67,7 @@ function marcarFaltas(){
 }
 function plegarG(x){
   const k=x.dataset.k,n=x.closest('.ec').dataset.id;
-  if(!valorG(n,k)||(k==='cS'&&!(gChip('cS-'+n)&&gChip('ma-'+n))))return;
+  if(!valorG(n,k)||(k==='cS'&&gChip('cS-'+n)!=='No aplica'&&!(gChip('cS-'+n)&&gChip('ma-'+n))))return;
   x.classList.add('plg'); marcarFaltas();
   // Si el campo quedó sobre el borde de la pantalla, se vuelve a él para no perder el lugar
   if(x.getBoundingClientRect().top<document.getElementById('hnav').getBoundingClientRect().bottom)irA(x);

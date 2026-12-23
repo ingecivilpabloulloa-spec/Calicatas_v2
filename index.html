@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <!--
-  GEOC — App de terreno Calicatas · V2 prueba 7 (23-12-2026), basada en la v7.1
+  GEOC — App de terreno Calicatas · V2 prueba 8 (23-12-2026), basada en la v7.1
   Al publicar una versión nueva: cambiar APP_VERSION aquí, VERSION en sw.js y, si cambia geoc_comun.js, su versión.
+  Prueba 8: nivel freático con opción «No detectado»; el primer horizonte parte en 0.00 y las cotas entre horizontes
+    se validan al escribir y al guardar; muestras en tarjetas, con un botón por tipo y cantidad con − y +;
+    color secundario con opción «No aplica».
   Prueba 7: en suelos finos pide plasticidad y dilatancia antes de sugerir la clasificación USCS;
     se actualiza sola en la lista de proyectos y avisa en las demás pantallas.
   Prueba 6: cada dato del horizonte se pliega al elegirlo y lo que falta queda en rojo (guia.js).
@@ -151,7 +154,20 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 #ec .ec.pleg .eh{margin-bottom:0}
 #ec .ec:not(.pleg) .hres{display:none}
 .hres{font-size:13px;color:#555;margin-top:6px;cursor:pointer}
-/* Muestras: la tabla cabe en el ancho del teléfono */
+/* Muestras: una tarjeta por muestra */
+.mu{border:1px solid var(--vc);border-radius:10px;padding:10px;margin-bottom:8px;background:#fff}
+.mu1{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.mu1 b{flex:1;font-size:16px;color:var(--vo)}
+.mu .paso{width:44px;height:44px;border:1px solid var(--vc);border-radius:10px;background:var(--vf);color:var(--vo);font-size:22px;font-weight:700;cursor:pointer}
+.mu .paso:disabled{opacity:.35}
+.mcant{min-width:34px;text-align:center;font-size:20px;font-weight:700}
+.mu .bdel{width:44px;height:44px;font-size:20px;margin-left:8px}
+.mu2{display:grid;grid-template-columns:1fr 1.6fr;gap:10px}
+.mu2 label{font-size:12px}
+.mu2 input{width:100%;min-height:42px;font-size:16px}
+.mu2 .mco:placeholder-shown{border-color:var(--r)}
+.magr{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.magr .bam{min-height:46px;padding:4px;font-size:15px;font-weight:700}
 .mt{table-layout:fixed}
 .mt th:nth-child(1){width:15%}.mt th:nth-child(2){width:30%}.mt th:nth-child(3){width:20%}.mt th:nth-child(5){width:11%}
 .mt td input,.mt td select{width:100%!important;min-width:0!important}
@@ -326,7 +342,7 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
         <input class="oi" id="otro-met" placeholder="Especificar...">
       </div>
       <div class="efr">
-        <div class="fl"><label>Prof. N. Freático (m)</label><input id="c-nf" type="text" inputmode="decimal" placeholder="No detectado" onblur="fmtDec(this)"></div>
+        <div class="fl"><label>Prof. N. Freático (m)</label><input id="c-nf" type="text" inputmode="decimal" placeholder="Falta" onfocus="this.select()" oninput="fmtDecLive(this)" onblur="fmtDec(this)"><button type="button" class="chip" id="nf-nd" style="margin-top:8px;min-height:40px" onclick="noDetectado()">No detectado</button></div>
         <div class="fl"><label>Obs. N. Freático</label><input id="c-nfobs" placeholder="Observación"></div>
       </div>
     </div>
@@ -539,11 +555,11 @@ input.ce,.fl input.ce{border-color:var(--r)!important;background:#fff5f5!importa
 
 <div id="toast" class="toast"></div>
 
-<script src="./geoc_comun.js?v=V2-3"></script>
+<script src="./geoc_comun.js?v=V2-4"></script>
 <script>
 // ── CONSTANTES ──
-const APP_VERSION='V2 prueba 7';
-const COMUN_REQ='V2-3'; // versión de geoc_comun.js que necesita esta página
+const APP_VERSION='V2 prueba 8';
+const COMUN_REQ='V2-4'; // versión de geoc_comun.js que necesita esta página
 const SU='';  // MODO DE PRUEBA: vacío = no se envía nada. Aquí irá el Apps Script de un Sheet de prueba.
 // Único punto de envío al servidor
 async function enviar(datos){
@@ -872,6 +888,8 @@ function abrirForm(cal,i){
   const hz=tarjetas(); if(hz.length>1)hz.forEach(c=>c.classList.add('pleg'));
   goTo('sc');
 }
+// Marca o quita «No detectado» en el nivel freático
+function noDetectado(){const i=document.getElementById('c-nf');i.value=i.value===NF_ND?'':NF_ND;marcarCambio();refNav();}
 // Siguiente número libre con el mismo formato: C-1 → C-2, CAL 09 → CAL 10
 function sigID(id){
   const m=String(id).trim().match(/^(.*?)(\d+)$/); if(!m)return '';
@@ -949,15 +967,15 @@ function refNav(){
     if(b.firstChild.nodeValue!==txt)b.firstChild.nodeValue=txt;
     if(b.lastChild.textContent!==sub)b.lastChild.textContent=sub;
     b.onclick=fn;return b;};
-  bt('Calicata','',()=>irA(null));
+  const fc=marcarFaltasCal();   // guia.js
+  bt('Calicata',fc?(fc===1?'falta 1':`faltan ${fc}`):'✓',()=>irA(null)).classList.toggle('mal',!!fc);
   const faltas=marcarFaltas();   // guia.js
   tarjetas().forEach((c,i)=>{
     const nF=faltas[i].length;
     const ini=valH(c,'i'),fin=valH(c,'f'),us=valH(c,'us'),nom=valH(c,'ns')||UM[us]||'';
     c.querySelector('.eh>span').firstChild.nodeValue=`Horizonte ${i+1} `;
-    const nM=c.querySelectorAll('.mt tbody tr').length;
     let r=c.querySelector('.hres'); if(!r){r=document.createElement('div');r.className='hres';c.querySelector('.eh').after(r);}
-    r.textContent=[ini||fin?`${ini||'?'} a ${fin||'?'} m`:'Sin cotas',us,nom,nM?`${nM} muestra${nM>1?'s':''}`:''].filter(Boolean).join(' · ');
+    r.textContent=[ini||fin?`${ini||'?'} a ${fin||'?'} m`:'Sin cotas',us,nom,resumenM(leerM(c.dataset.id))].filter(Boolean).join(' · ');
     if(nF){const e=document.createElement('div');e.className='nfal';e.textContent=txtFaltas(nF);r.appendChild(e);}
     bt('H-'+(i+1),nF?`faltan ${nF}`:'✓ '+us,()=>abrirH(c)).classList.toggle('mal',!!nF||!!c.querySelector('.ce'));
   });
@@ -976,14 +994,15 @@ function marcaNav(){
 function iniNav(){
   const sc=document.getElementById('sc');
   sc.addEventListener('input',marcarCambio); sc.addEventListener('change',marcarCambio);
-  sc.addEventListener('click',ev=>{if(ev.target.closest('.chip,.bam,.bdel,.eh button,.sug-box button'))marcarCambio();});
+  sc.addEventListener('click',ev=>{if(ev.target.closest('.chip,.bam,.bdel,.paso,.eh button,.sug-box button'))marcarCambio();});
   const ec=document.getElementById('ec');
   ec.addEventListener('click',ev=>{
     if(ev.target.closest('.eh button'))return;
     if(ev.target.closest('.eh,.hres')){const c=ev.target.closest('.ec');c.classList.contains('pleg')?abrirH(c):(c.classList.add('pleg'),refNav());}
     else if(ev.target.closest('button,.chip'))refNav();
   });
-  ec.addEventListener('focusout',()=>setTimeout(refNav,0));
+  sc.addEventListener('focusout',()=>setTimeout(refNav,0));
+  document.getElementById('chips-met').addEventListener('click',()=>setTimeout(refNav,0));
   ec.addEventListener('change',refNav);
   new MutationObserver(refNav).observe(ec,{childList:true});
   window.addEventListener('scroll',marcaNav,{passive:true});
@@ -1011,7 +1030,7 @@ function cerrarCopiar(){document.getElementById('modal-cop').classList.remove('a
 // Un horizonte está vacío si solo tiene, a lo más, la cota de inicio que se llena sola
 function vacioH(c){
   return ![...c.querySelectorAll('input,select,textarea')].some(e=>e.id!==`e${c.dataset.id}-i`&&e.value)
-    &&!c.querySelector('.mt tbody tr')&&!c.querySelector(`.chips:not(#chips-tip-${c.dataset.id}) .chip.selected`)
+    &&!c.querySelector('.mu')&&!c.querySelector(`.chips:not(#chips-tip-${c.dataset.id}) .chip.selected`)
     &&c.querySelector(`#chips-tip-${c.dataset.id} .chip`).classList.contains('selected');
 }
 function copiarH(cal,h){
@@ -1395,7 +1414,7 @@ renderFotoSlots();
 })();
 
 </script>
-<script src="./guia.js?v=7"></script>
+<script src="./guia.js?v=8"></script>
 <script src="./porchet.js?v=4"></script>
 <script src="./leaflet.js"></script>
 <script src="./mapa.js?v=4"></script>
